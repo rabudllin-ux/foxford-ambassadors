@@ -2380,3 +2380,112 @@ hr {
   vertical-align: middle;
   margin-right: 10px;
 }
+
+.club-cover {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(24px, 4vw, 64px);
+  padding: clamp(22px, 4vw, 52px) 0;
+}
+.club-cover .hero {
+  padding: 0;
+  margin: 0;
+  text-align: left;
+}
+.club-cover .hero h1 { text-wrap: balance; }
+.club-cover .hero > p { margin-left: 0; }
+.club-cover .hero-actions { justify-content: flex-start; }
+.club-pass, .club-pass:hover {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  justify-content: space-between;
+  gap: 20px;
+  width: 100%;
+  max-width: 475px;
+  justify-self: end;
+  aspect-ratio: 1.56;
+  padding: clamp(20px, 2.6vw, 34px);
+  border-radius: var(--radius);
+  background: #4c0ec9 url("/brand/purple.jpg") center / cover;
+  text-align: left;
+  color: white;
+}
+.club-pass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(105deg, #27105399, transparent 90%);
+}
+.pass-wordmark {
+  width: 116px;
+  height: auto;
+  padding: 6px 12px;
+  border-radius: 30px;
+  background: white;
+}
+.club-pass strong {
+  font: 800 clamp(31px, 3.4vw, 50px)/0.98 "TT Foxford", Circe, sans-serif;
+  letter-spacing: -0.035em;
+}
+.pass-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding-top: 12px;
+  border-top: 1px solid #ffffff80;
+}
+.pass-footer svg {
+  box-sizing: content-box;
+  padding: 6px;
+  border-radius: 50%;
+  background: white;
+  color: var(--ink);
+}
+.club-pass:hover .pass-footer > span { text-decoration: underline; text-underline-offset: 3px; }
+.page-title {
+  max-width: none;
+  margin-top: 0;
+  padding: clamp(22px, 3.5vw, 42px);
+  border-radius: var(--radius);
+  background: #f6f4fa;
+}
+.page-title h1 { text-wrap: balance; }
+.mission-filters button { border-radius: 48px; }
+.mission-filters button:hover:not(.active) { background: #f4f1fa; }
+.wheel-center img { width: 66%; }
+.wheel-layout .wheel-panel { background: #f6f4fa; border-color: transparent; }
+.market-balance > svg { flex-shrink: 0; }
+.panel-heading h3, .product-body h3 { text-wrap: balance; }
+
+@media (max-width: 760px) {
+  .club-cover { grid-template-columns: 1fr; gap: 20px; padding: 10px 0 18px; }
+  .club-cover .hero h1 { max-width: 20ch; }
+  .club-pass {
+    display: grid;
+    grid-template: "title action" auto "link action" auto / minmax(0, 1fr) auto;
+    align-items: center;
+    justify-self: stretch;
+    aspect-ratio: auto;
+    max-width: none;
+    gap: 4px 12px;
+    padding: 16px 20px;
+    background-position: center 62%;
+  }
+  .club-pass .pass-wordmark { display: none; }
+  .club-pass strong { grid-area: title; font-size: 22px; line-height: 1.15; }
+  .club-pass strong br { display: none; }
+  .pass-footer { display: contents; }
+  .pass-footer > span { grid-area: link; font-size: 15px; font-weight: 400; }
+  .pass-footer svg { grid-area: action; padding: 9px; }
+}
+@media (max-width: 620px) {
+  .mobile-nav button { flex: 1 1 0; min-width: 0; padding-inline: 2px; }
+  .page-title { margin: 0 0 20px; padding: 20px; }
+}

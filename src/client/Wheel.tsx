@@ -46,7 +46,7 @@ export function Wheel({
                 <g
                   className="wheel-caption"
                   style={{ transform: `rotate(${-rotation}deg)` }}
-                  fill={index % colors.length < 2 ? "#fff" : "#2c2620"}
+                  fill={index % colors.length === 1 ? "#fff" : "#2c2620"}
                 >
                   <text
                     textAnchor="middle"
@@ -71,7 +71,7 @@ export function Wheel({
         })}
       </svg>
       <div className="wheel-center" aria-hidden="true">
-        <img src="/brand/foxford-logo.svg" alt="" />
+        <img src="/favicon.svg" alt="" />
       </div>
     </div>
   );

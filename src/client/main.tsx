@@ -30,6 +30,7 @@ import {
   RefreshCw,
   ChevronDown,
   ChevronRight,
+  ArrowUpRight,
   CheckCircle2,
   AlertCircle,
   History,
@@ -491,25 +492,23 @@ function App() {
             <div className="notice warning">
               <CalendarClock size={20} />
               <span>
-                Баллы для маркета обнулятся <b>{date(reset.due_at)} МСК</b>.
+                Общий баланс баллов обнулится <b>{date(reset.due_at)} МСК</b>.
                 Статус и прогресс сохранятся.
               </span>
             </div>
           )}
           {tab === "missions" && (
             <>
-              <section className="hero">
-                <p className="program-label">Клуб амбассадоров Фоксфорда</p>
+              <section className="club-cover">
+                <div className="hero">
                 <h1>
                   Снимай видео об учёбе.
                   <br />
                   Получай подарки.
                 </h1>
                 <p>
-                  Выбирай задание, публикуй ролик в TikTok и отправляй ссылку
-                  нам.
-                  <br />
-                  За принятые видео получай баллы и обменивай их в маркете.
+                  Выбери миссию, опубликуй ролик в TikTok и пришли ссылку.
+                  За принятые видео ты получишь баллы на подарки.
                 </p>
                 <div className="hero-actions">
                   <button
@@ -535,6 +534,15 @@ function App() {
                     Как начисляются баллы
                   </button>
                 </div>
+                </div>
+                <button className="club-pass" onClick={() => navigate("profile")}>
+                  <img className="pass-wordmark" src="/brand/foxford-logo.svg" alt="Фоксфорд" width="137" height="40" />
+                  <strong>Карта <br />амбассадора</strong>
+                  <span className="pass-footer">
+                    <span>{user ? `Мой баланс · ${format(user.points)} б.` : "Личный кабинет"}</span>
+                    <ArrowUpRight size={18} aria-hidden="true" />
+                  </span>
+                </button>
               </section>
               <StartGuide
                 submitted={Boolean(personal?.submissions.length)}
@@ -1143,11 +1151,12 @@ function App() {
           </footer>
         </main>
       </div>
-      <nav className="mobile-nav">
+      <nav className="mobile-nav" aria-label="Разделы клуба">
         {tabs.map((t) => (
           <button
             key={t.id}
             className={tab === t.id ? "active" : ""}
+            aria-current={tab === t.id ? "page" : undefined}
             onClick={() => navigate(t.id)}
           >
             <t.icon size={21} />

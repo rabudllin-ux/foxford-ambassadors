@@ -6,14 +6,12 @@ import {
   Pencil,
   ExternalLink,
   ShieldCheck,
-  Users,
-  Film,
   Sparkles,
-  Clock3,
   RefreshCw,
   AlertCircle,
 } from "lucide-react";
 import { api, date, format } from "./api";
+import "./admin.css";
 type Row = Record<string, any>;
 const sections = [
   ["queue", "Ролики"],
@@ -150,6 +148,11 @@ export function Admin({
   const setConfigField = (name: string, value: any) =>
     setConfig((old) => ({ ...old, [name]: value }));
   const owner = user.owner;
+  const availableSections = sections.filter(([id]) => owner || id === "queue" || id === "audit");
+  function openSection(id: string) {
+    setSection(id);
+    setError("");
+  }
   const visible = data.submissions.filter(
     (s: Row) =>
       filter === "all" ||
@@ -160,13 +163,9 @@ export function Admin({
         : s.status === filter),
   );
   return (
-    <>
-      <div className="section-heading">
-        <div className="page-title">
-          <div className="eyebrow muted">УПРАВЛЕНИЕ КЛУБОМ</div>
-          <h1>Админка</h1>
-          <p>Всё для большого клуба и его маленьких побед.</p>
-        </div>
+    <div className="club-admin">
+      <div className="admin-intro">
+        <h1>Управление клубом</h1>
         <button
           className="secondary"
           disabled={busy}
@@ -176,40 +175,40 @@ export function Admin({
           Обновить
         </button>
       </div>
-      <div className="admin-stats">
+      <dl className="admin-metrics">
         {[
-          [Users, "Участники", data.totals.users],
-          [Film, "Принято роликов", data.totals.accepted],
-          [Sparkles, "Баллы в обороте", data.totals.points],
+          ["Участников", data.totals.users],
+          ["Принято роликов", data.totals.accepted],
+          ["Баллов в обороте", data.totals.points],
           [
-            Clock3,
-            "На проверке",
-            data.submissions.filter((s: Row) => s.status === "pending").length,
+            "Просмотров",
+            data.totals.views,
           ],
-        ].map(([Icon, label, value]: any, i) => (
-          <section className="panel" key={i}>
-            <Icon size={20} />
-            <strong>{format(value)}</strong>
-            <span>{label}</span>
-          </section>
+        ].map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{format(value || 0)}</dd>
+          </div>
         ))}
-      </div>
-      <nav className="admin-tabs">
-        {sections
-          .filter(([id]) => owner || ["queue", "audit"].includes(id))
-          .map(([id, label]) => (
+      </dl>
+      <nav className="admin-tabs" aria-label="Разделы управления">
+        {availableSections.map(([id, label]) => (
             <button
               key={id}
               className={section === id ? "active" : ""}
-              onClick={() => {
-                setSection(id);
-                setError("");
-              }}
+              aria-current={section === id ? "page" : undefined}
+              onClick={() => openSection(id)}
             >
               {label}
             </button>
           ))}
       </nav>
+      <label className="admin-section-select">
+        Раздел управления
+        <select value={section} onChange={(e) => openSection(e.target.value)}>
+          {availableSections.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select>
+      </label>
       {error && !modal && (
         <div className="alert" role="alert">
           <AlertCircle size={18} />
@@ -235,8 +234,8 @@ export function Admin({
           {!visible.length && (
             <div className="empty">
               <Check size={32} />
-              <h3>Всё разобрано</h3>
-              <p>Новых заявок в этой категории пока нет.</p>
+              <h3>{filter === "pending" ? "Все ролики проверены" : "Здесь пока нет роликов"}</h3>
+              {filter === "pending" && <p>Когда участник отправит ролик, он появится здесь.</p>}
             </div>
           )}
           {visible.map((s: Row) => (
@@ -1166,7 +1165,7 @@ export function Admin({
                   />
                   <div className="notice warning">
                     Участники сразу увидят предупреждение. Через минимум 120
-                    часов общий баланс баллов обнулятся. Бесплатные вращения,
+                    часов общий баланс баллов обнулится. Бесплатные вращения,
                     прогресс и статус сохранятся. Отложенные награды и возвраты
                     поступят в новый баланс.
                   </div>
@@ -1198,6 +1197,6 @@ export function Admin({
           </section>
         </div>
       )}
-    </>
+    </div>
   );
 }

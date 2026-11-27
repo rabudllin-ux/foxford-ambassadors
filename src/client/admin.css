@@ -1,0 +1,62 @@
+.admin-intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: clamp(20px, 3.5vw, 42px);
+  border-radius: var(--radius);
+  color: #fff;
+  background: #4c0ec9 url("/brand/purple.jpg") center / cover;
+}
+.admin-intro h1 { margin: 0; font-size: clamp(30px, 4vw, 48px); }
+.admin-intro .secondary { background: white; color: var(--ink); }
+.admin-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 20px 0 24px;
+}
+.admin-metrics > div {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: start;
+  justify-content: end;
+  gap: 5px;
+  padding: clamp(14px, 2vw, 26px);
+  border-radius: var(--radius);
+  background: #f6f4fa;
+}
+.admin-metrics dt { color: #525158; line-height: 1.2; }
+.admin-metrics dd {
+  margin: 0;
+  font: 800 clamp(22px, 2.3vw, 34px)/1.15 "TT Foxford", Circe, sans-serif;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.admin-section-select { display: none; }
+@media (min-width: 901px) {
+  .club-admin .admin-tabs { flex-wrap: wrap; overflow: visible; }
+}
+@media (max-width: 900px) {
+  .club-admin .admin-tabs { display: none; }
+  .admin-section-select {
+    display: grid;
+    gap: 5px;
+    margin-bottom: 18px;
+    font-weight: 700;
+  }
+  .admin-section-select select {
+    width: 100%;
+    min-height: 48px;
+    border: 1px solid #ccc8d4;
+    border-radius: 12px;
+    background: #fff;
+    color: var(--ink);
+    padding: 8px 12px;
+    font: inherit;
+  }
+}
+@media (max-width: 620px) {
+  .admin-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
