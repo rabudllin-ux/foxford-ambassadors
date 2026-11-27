@@ -1,0 +1,125 @@
+// Integration smoke test. Only accepts loopback; never run against real participants.
+import { createHmac, randomUUID } from "node:crypto";
+import assert from "node:assert/strict";
+const base = "http://127.0.0.1:8787";
+function auth(id) {
+  const params = new URLSearchParams({
+    auth_date: String(Math.floor(Date.now() / 1000)),
+    user: JSON.stringify({ id, first_name: "Local QA" }),
+  });
+  const value = [...params]
+    .sort(([a], [b]) => a.localeCompare(b, "en"))
+    .map(([k, v]) => `${k}=${v}`)
+    .join("\n");
+  const key = createHmac("sha256", "WebAppData")
+    .update("TEST_ONLY_TOKEN")
+    .digest();
+  params.set("hash", createHmac("sha256", key).update(value).digest("hex"));
+  return "tma " + params.toString();
+}
+async function call(path, data, id = 7514879614, key = randomUUID()) {
+  const r = await fetch(base + "/api" + path, {
+    method: data === undefined ? "GET" : "POST",
+    headers: {
+      Authorization: auth(id),
+      "Content-Type": "application/json",
+      "Idempotency-Key": key,
+    },
+    body: data === undefined ? undefined : JSON.stringify(data),
+  });
+  return { status: r.status, data: await r.json() };
+}
+const anon = await fetch(base + "/api/admin/overview");
+assert.equal(anon.status, 401);
+assert.equal((await call("/admin/overview", undefined, 555000001)).status, 403);
+const overview = await call("/admin/overview");
+assert.equal(overview.status, 200);
+assert.equal(overview.data.all_missions.length >= 5, true);
+const stamp = Date.now().toString();
+const key = randomUUID();
+const submitted = await call(
+  "/submissions",
+  {
+    mission_id: "trend",
+    url: `https://www.tiktok.com/@qa/video/${stamp}`,
+    published_at: new Date(Date.now() - 3600000).toISOString(),
+    confirmed: true,
+  },
+  555000001,
+  key,
+);
+assert.equal(submitted.status, 201, JSON.stringify(submitted.data));
+const approvalKey = randomUUID();
+const approved = await call(
+  "/admin/review",
+  { id: key, action: "approve" },
+  7514879614,
+  approvalKey,
+);
+assert.equal(approved.status, 200, JSON.stringify(approved.data));
+assert.equal(
+  (
+    await call(
+      "/admin/review",
+      { id: key, action: "approve" },
+      7514879614,
+      approvalKey,
+    )
+  ).status,
+  200,
+);
+assert.equal(
+  (await call("/admin/review", { id: key, action: "approve" })).status,
+  409,
+);
+const member = await call("/me", undefined, 555000001);
+assert.equal(member.data.user.points >= 50, true);
+const newMission = await call("/admin/missions", {
+  title: "Local QA mission",
+  description: "Local integration test only",
+  difficulty: "simple",
+  base: 50,
+  bonus1: 50,
+  bonus2: 75,
+  bonus3: 100,
+  active: false,
+  position: 50,
+});
+assert.equal(newMission.status, 200, JSON.stringify(newMission.data));
+const settings = overview.data.settings;
+assert.equal(
+  (
+    await call("/admin/settings", {
+      ...settings,
+      wheel_prizes: [
+        { points: 0, weight: 9999 },
+        { points: 300, weight: 1 },
+      ],
+    })
+  ).status,
+  200,
+);
+assert.equal(
+  (
+    await call("/admin/settings", {
+      ...settings,
+      wheel_prizes: [
+        { points: 0, weight: 10000 },
+        { points: 300, weight: 0 },
+      ],
+    })
+  ).status,
+  400,
+);
+assert.equal(
+  (
+    await call("/admin/resets", {
+      due_at: new Date(Date.now() + 3600000).toISOString(),
+      restock: {},
+    })
+  ).status,
+  400,
+);
+console.log(
+  "Local API checks passed: authentication, permissions, submission, idempotent approval, immutable rewards, mission creation, wheel validation, five-day warning.",
+);

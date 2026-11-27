@@ -1,0 +1,29 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "foxford-ambassadors",
+  "main": "src/server/index.ts",
+  "compatibility_date": "2026-11-27",
+  "account_id": "76f8dd1b86458e91f88c45e975fdd3ea",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"],
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "foxford-ambassadors",
+      "database_id": "1563d96f-ead3-4662-a851-7380f6798301",
+      "migrations_dir": "migrations",
+    },
+  ],
+  "triggers": {
+    "crons": ["*/5 * * * *"],
+  },
+  "vars": {
+    "APP_NAME": "Амбассадоры Фоксфорда",
+    "BOT_USERNAME": "foxfordprivateclublogin_bot",
+    "OWNER_TELEGRAM_ID": "7514879614",
+  },
+}

@@ -1,0 +1,1205 @@
+import React, { useEffect, useState } from "react";
+import {
+  Plus,
+  X,
+  Check,
+  Pencil,
+  ExternalLink,
+  ShieldCheck,
+  Users,
+  Film,
+  Sparkles,
+  Clock3,
+  RefreshCw,
+  AlertCircle,
+} from "lucide-react";
+import { api, date, format } from "./api";
+type Row = Record<string, any>;
+const sections = [
+  ["queue", "Ролики"],
+  ["missions", "Миссии"],
+  ["market", "Маркет"],
+  ["orders", "Обмены"],
+  ["users", "Участники"],
+  ["wheel", "Колесо"],
+  ["settings", "Правила"],
+  ["resets", "Периоды"],
+  ["audit", "Журнал"],
+];
+const localDate = (value: string) => {
+  const d = new Date(value);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 16);
+};
+function F({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="field">
+      <span>{label}</span>
+      {children}
+    </label>
+  );
+}
+function N({
+  label,
+  name,
+  form,
+  set,
+  min = 0,
+  max = 100000,
+}: {
+  label: string;
+  name: string;
+  form: Row;
+  set: (name: string, value: any) => void;
+  min?: number;
+  max?: number;
+}) {
+  return (
+    <F label={label}>
+      <input
+        required
+        type="number"
+        min={min}
+        max={max}
+        value={form[name] ?? 0}
+        onChange={(e) => set(name, Number(e.target.value))}
+      />
+    </F>
+  );
+}
+function T({
+  label,
+  name,
+  form,
+  set,
+}: {
+  label: string;
+  name: string;
+  form: Row;
+  set: (name: string, value: any) => void;
+}) {
+  return (
+    <label className="toggle">
+      <input
+        type="checkbox"
+        checked={Boolean(form[name])}
+        onChange={(e) => set(name, e.target.checked)}
+      />
+      {label}
+    </label>
+  );
+}
+export function Admin({
+  user,
+  onError,
+  onSuccess,
+  refreshPublic,
+}: {
+  user: Row;
+  onError: (e: string) => void;
+  onSuccess: (s: string) => void;
+  refreshPublic: () => Promise<void>;
+}) {
+  const [data, setData] = useState<Row | null>(null),
+    [section, setSection] = useState("queue"),
+    [filter, setFilter] = useState("pending");
+  const [modal, setModal] = useState<Row | null>(null),
+    [form, setForm] = useState<Row>({}),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const [config, setConfig] = useState<Row | null>(null);
+  const set = (name: string, value: any) =>
+    setForm((old) => ({ ...old, [name]: value }));
+  async function load() {
+    const result = await api("/admin/overview");
+    setData(result);
+    setConfig(result.settings);
+  }
+  useEffect(() => {
+    load().catch((e) => onError(e.message));
+  }, []);
+  function edit(type: string, row: Row = {}) {
+    setError("");
+    setModal({ type });
+    setForm({ ...row });
+  }
+  async function save(path: string, payload: Row) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api("/admin/" + path, payload);
+      await load();
+      await refreshPublic();
+      setModal(null);
+      onSuccess("Изменения сохранены");
+    } catch (e) {
+      setError((e as Error).message);
+      onError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!data || !config)
+    return (
+      <div className="panel">
+        <RefreshCw className="spinner" /> Загружаем управление…
+      </div>
+    );
+  const setConfigField = (name: string, value: any) =>
+    setConfig((old) => ({ ...old, [name]: value }));
+  const owner = user.owner;
+  const visible = data.submissions.filter(
+    (s: Row) =>
+      filter === "all" ||
+      (filter === "views"
+        ? s.status === "approved" &&
+          s.views === null &&
+          new Date(s.due_at).getTime() <= Date.now()
+        : s.status === filter),
+  );
+  return (
+    <>
+      <div className="section-heading">
+        <div className="page-title">
+          <div className="eyebrow muted">УПРАВЛЕНИЕ КЛУБОМ</div>
+          <h1>Админка</h1>
+          <p>Всё для большого клуба и его маленьких побед.</p>
+        </div>
+        <button
+          className="secondary"
+          disabled={busy}
+          onClick={() => load().catch((e) => onError(e.message))}
+        >
+          <RefreshCw size={17} />
+          Обновить
+        </button>
+      </div>
+      <div className="admin-stats">
+        {[
+          [Users, "Участники", data.totals.users],
+          [Film, "Принято роликов", data.totals.accepted],
+          [Sparkles, "Баллы в обороте", data.totals.points],
+          [
+            Clock3,
+            "На проверке",
+            data.submissions.filter((s: Row) => s.status === "pending").length,
+          ],
+        ].map(([Icon, label, value]: any, i) => (
+          <section className="panel" key={i}>
+            <Icon size={20} />
+            <strong>{format(value)}</strong>
+            <span>{label}</span>
+          </section>
+        ))}
+      </div>
+      <nav className="admin-tabs">
+        {sections
+          .filter(([id]) => owner || ["queue", "audit"].includes(id))
+          .map(([id, label]) => (
+            <button
+              key={id}
+              className={section === id ? "active" : ""}
+              onClick={() => {
+                setSection(id);
+                setError("");
+              }}
+            >
+              {label}
+            </button>
+          ))}
+      </nav>
+      {error && !modal && (
+        <div className="alert" role="alert">
+          <AlertCircle size={18} />
+          {error}
+        </div>
+      )}
+      {section === "queue" && (
+        <section className="panel">
+          <div className="panel-heading">
+            <h3>Ролики участников</h3>
+            <select
+              aria-label="Фильтр роликов"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            >
+              <option value="pending">На проверке</option>
+              <option value="views">Проверить просмотры</option>
+              <option value="approved">Принятые</option>
+              <option value="rejected">Отклонённые</option>
+              <option value="all">Все</option>
+            </select>
+          </div>
+          {!visible.length && (
+            <div className="empty">
+              <Check size={32} />
+              <h3>Всё разобрано</h3>
+              <p>Новых заявок в этой категории пока нет.</p>
+            </div>
+          )}
+          {visible.map((s: Row) => (
+            <article className="admin-record" key={s.id}>
+              <div>
+                <b>{s.mission_title}</b>
+                <p>
+                  {s.user_name} · {s.user_id}
+                </p>
+                <a href={s.url} target="_blank" rel="noreferrer">
+                  Открыть ролик <ExternalLink size={13} />
+                </a>
+                <small>
+                  Опубликован: {date(s.published_at)} МСК · просмотры:{" "}
+                  {date(s.due_at)} МСК
+                </small>
+                <small>
+                  Награда: {s.base} баллов · статус:{" "}
+                  {s.status === "pending"
+                    ? "на проверке"
+                    : s.status === "approved"
+                      ? "принят"
+                      : "отклонён"}
+                </small>
+                {s.views !== null && (
+                  <small>
+                    {format(s.views)} просмотров · бонус {s.views_bonus}
+                  </small>
+                )}
+                {s.reason && <p>{s.reason}</p>}
+              </div>
+              <div className="admin-record-actions">
+                {s.status === "pending" && (
+                  <>
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        edit("review", {
+                          id: s.id,
+                          action: "approve",
+                          title: s.mission_title,
+                          base: s.base,
+                        })
+                      }
+                    >
+                      <Check size={16} />
+                      Принять
+                    </button>
+                    <button
+                      className="secondary"
+                      onClick={() =>
+                        edit("review", {
+                          id: s.id,
+                          action: "reject",
+                          title: s.mission_title,
+                          reason: "",
+                        })
+                      }
+                    >
+                      Отклонить
+                    </button>
+                  </>
+                )}
+                {s.status === "approved" && s.views === null && (
+                  <button
+                    className="secondary"
+                    disabled={new Date(s.due_at).getTime() > Date.now()}
+                    onClick={() =>
+                      edit("views", {
+                        id: s.id,
+                        views: 0,
+                        sampled_at: localDate(s.due_at),
+                        evidence: "",
+                        title: s.mission_title,
+                      })
+                    }
+                  >
+                    Учесть просмотры
+                  </button>
+                )}
+              </div>
+            </article>
+          ))}
+          <p className="small muted">
+            Показаны последние 200 заявок. Просмотры вносит модератор по снимку
+            статистики первых 14 дней.
+          </p>
+        </section>
+      )}
+      {section === "missions" && (
+        <section className="panel">
+          <div className="panel-heading">
+            <h3>Миссии клуба</h3>
+            <button
+              onClick={() =>
+                edit("mission", {
+                  title: "",
+                  description: "",
+                  difficulty: "simple",
+                  base: 50,
+                  bonus1: 50,
+                  bonus2: 75,
+                  bonus3: 100,
+                  active: true,
+                  position: data.all_missions.length,
+                })
+              }
+            >
+              <Plus size={17} />
+              Добавить миссию
+            </button>
+          </div>
+          {data.all_missions.map((m: Row) => (
+            <div className="record" key={m.id}>
+              <div className="record-content">
+                <b>{m.title}</b>
+                <small>
+                  {m.difficulty === "simple" ? "Простая" : "Сложная"} · {m.base}
+                  –{m.base + m.bonus3} баллов ·{" "}
+                  {m.active ? "Опубликована" : "Скрыта"}
+                </small>
+              </div>
+              <button className="secondary" onClick={() => edit("mission", m)}>
+                <Pencil size={16} />
+                Изменить
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
+      {section === "market" && (
+        <section className="panel">
+          <div className="panel-heading">
+            <h3>Каталог подарков</h3>
+            <button
+              onClick={() =>
+                edit("product", {
+                  name: "",
+                  description: "",
+                  category: "certificate",
+                  price: 500,
+                  stock: 0,
+                  min_videos: 3,
+                  requires_top: false,
+                  active: true,
+                })
+              }
+            >
+              <Plus size={17} />
+              Добавить подарок
+            </button>
+          </div>
+          {data.all_products.map((p: Row) => (
+            <div className="record" key={p.id}>
+              <div className="record-content">
+                <b>{p.name}</b>
+                <small>
+                  {format(p.price)} баллов · остаток {p.stock} ·{" "}
+                  {p.active ? "Опубликован" : "Скрыт"}
+                </small>
+              </div>
+              <button className="secondary" onClick={() => edit("product", p)}>
+                <Pencil size={16} />
+                Изменить
+              </button>
+            </div>
+          ))}
+          <div className="notice">
+            Начальные остатки равны нулю. Укажите реальные доступные подарки
+            перед запуском обменов.
+          </div>
+        </section>
+      )}
+      {section === "orders" && (
+        <section className="panel">
+          <h3>Обмены участников</h3>
+          {!data.orders.length && (
+            <div className="empty">
+              <h3>Обменов ещё нет</h3>
+              <p>Оформленные подарки появятся здесь.</p>
+            </div>
+          )}
+          {data.orders.map((o: Row) => (
+            <div className="record" key={o.id}>
+              <div className="record-content">
+                <b>
+                  {o.product_name} · {o.user_name}
+                </b>
+                <small>
+                  {format(o.price)} баллов · {date(o.created_at)} МСК
+                </small>
+                <small>
+                  {
+                    (
+                      {
+                        pending: "Оформлен",
+                        processing: "В обработке",
+                        delivered: "Выдан",
+                        cancelled: "Отменён",
+                      } as Row
+                    )[o.status]
+                  }
+                </small>
+              </div>
+              {!["cancelled", "delivered"].includes(o.status) && (
+                <button className="secondary" onClick={() => edit("order", o)}>
+                  Обработать
+                </button>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
+      {section === "users" && (
+        <section className="panel">
+          <h3>Участники</h3>
+          {data.users.map((u: Row) => (
+            <div className="record" key={u.id}>
+              <div className="record-content">
+                <b>
+                  {u.name} {u.top_at && "♛"}
+                </b>
+                <small>
+                  {u.id} · {u.username ? "@" + u.username : "без username"}
+                </small>
+                <small>
+                  {format(u.points)} баллов · {u.accepted} роликов ·{" "}
+                  {format(u.views)} просмотров
+                </small>
+                <small>
+                  {u.bonuses} бонусов · {u.free_spins} вращений
+                </small>
+              </div>
+              <button
+                className="secondary"
+                onClick={() =>
+                  edit("adjust", {
+                    user_id: u.id,
+                    name: u.name,
+                    currency: "points",
+                    amount: 0,
+                    reason: "",
+                  })
+                }
+              >
+                Баланс
+              </button>
+            </div>
+          ))}
+          <p className="small muted">Последние 200 участников.</p>
+        </section>
+      )}
+      {section === "wheel" && (
+        <form
+          className="panel"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save("settings", config);
+          }}
+        >
+          <h3>Экономика колеса</h3>
+          <p>
+            Бонусы для вращений и баллы для подарков учитываются отдельно.
+            Приглашение засчитывается после первого принятого ролика друга.
+          </p>
+          <div className="form-grid">
+            <N
+              label="Бонусов за друга"
+              name="referral_bonus"
+              form={config}
+              set={setConfigField}
+            />
+            <N
+              label="Стоимость вращения в бонусах"
+              name="spin_cost"
+              form={config}
+              set={setConfigField}
+              min={1}
+            />
+            <N
+              label="Бесплатных вращений за принятый ролик"
+              name="free_spins_per_video"
+              form={config}
+              set={setConfigField}
+              max={100}
+            />
+          </div>
+          <T
+            label="Включить реферальные бонусы"
+            name="referral_enabled"
+            form={config}
+            set={setConfigField}
+          />
+          <T
+            label="Открыть колесо участникам"
+            name="wheel_enabled"
+            form={config}
+            set={setConfigField}
+          />
+          <div className="panel-heading">
+            <h3>Призы и вероятности</h3>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() =>
+                setConfigField("wheel_prizes", [
+                  ...config.wheel_prizes,
+                  { points: 0, weight: 0 },
+                ])
+              }
+            >
+              <Plus size={16} />
+              Приз
+            </button>
+          </div>
+          {config.wheel_prizes.map((p: Row, i: number) => (
+            <div className="prize-row" key={i}>
+              <F label="Баллов (до 300)">
+                <input
+                  required
+                  type="number"
+                  min="0"
+                  max="300"
+                  value={p.points}
+                  onChange={(e) =>
+                    setConfigField(
+                      "wheel_prizes",
+                      config.wheel_prizes.map((x: Row, j: number) =>
+                        j === i ? { ...x, points: Number(e.target.value) } : x,
+                      ),
+                    )
+                  }
+                />
+              </F>
+              <F label="Вероятность, %">
+                <input
+                  required
+                  type="number"
+                  min="0.01"
+                  max="100"
+                  step="0.01"
+                  value={p.weight / 100}
+                  onChange={(e) =>
+                    setConfigField(
+                      "wheel_prizes",
+                      config.wheel_prizes.map((x: Row, j: number) =>
+                        j === i
+                          ? {
+                              ...x,
+                              weight: Math.round(Number(e.target.value) * 100),
+                            }
+                          : x,
+                      ),
+                    )
+                  }
+                />
+              </F>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Удалить приз"
+                onClick={() =>
+                  setConfigField(
+                    "wheel_prizes",
+                    config.wheel_prizes.filter((_: Row, j: number) => j !== i),
+                  )
+                }
+              >
+                <X />
+              </button>
+            </div>
+          ))}
+          <div className="notice">
+            <Sparkles size={20} />
+            <span>
+              Сумма:{" "}
+              <b>
+                {config.wheel_prizes.reduce(
+                  (sum: number, p: Row) => sum + p.weight,
+                  0,
+                ) / 100}
+                %
+              </b>{" "}
+              · Средняя выдача:{" "}
+              <b>
+                {(
+                  config.wheel_prizes.reduce(
+                    (sum: number, p: Row) => sum + p.weight * p.points,
+                    0,
+                  ) / 10000
+                ).toFixed(2)}{" "}
+                балла за вращение
+              </b>
+              . Это расход в баллах, а не рублёвая прибыль.
+            </span>
+          </div>
+          <p className="small muted">
+            Приз с нулевой вероятностью нужно удалить из колеса. Участники видят
+            действительные вероятности. Новые настройки применяются только к
+            новым вращениям.
+          </p>
+          <button disabled={busy}>
+            {busy ? "Сохраняем…" : "Сохранить настройки колеса"}
+          </button>
+        </form>
+      )}
+      {section === "settings" && (
+        <form
+          className="panel"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save("settings", config);
+          }}
+        >
+          <h3>Правила участия</h3>
+          <div className="form-grid">
+            <N
+              label="Общий лимит роликов в неделю"
+              name="weekly_limit"
+              form={config}
+              set={setConfigField}
+              min={1}
+              max={100}
+            />
+            <N
+              label="Принятых роликов для топ-статуса"
+              name="top_videos"
+              form={config}
+              set={setConfigField}
+              min={1}
+              max={10000}
+            />
+            <N
+              label="Просмотров для топ-статуса"
+              name="top_views"
+              form={config}
+              set={setConfigField}
+              min={1}
+              max={1e9}
+            />
+          </div>
+          <F label="Объявление для всех участников">
+            <textarea
+              maxLength={1000}
+              rows={4}
+              value={config.notice}
+              onChange={(e) => setConfigField("notice", e.target.value)}
+            />
+          </F>
+          <div className="notice">
+            <ShieldCheck size={20} />
+            Уже полученный топ-статус сохраняется при изменении порогов.
+          </div>
+          <button disabled={busy}>Сохранить правила</button>
+          <hr />
+          <h3>Telegram-бот</h3>
+          <p>
+            Сейчас: <b>@{data.bot_username}</b>
+          </p>
+          <p className="small muted">
+            Бот меняется без пересоздания приложения. Имя — переменная
+            BOT_USERNAME, токен — Cloudflare Secret BOT_TOKEN, владелец —
+            OWNER_TELEGRAM_ID. После замены токена закройте Mini App и откройте
+            его в новом боте.
+          </p>
+        </form>
+      )}
+      {section === "resets" && (
+        <section className="panel">
+          <div className="panel-heading">
+            <h3>Обнуление и пополнение техники</h3>
+            <button
+              disabled={data.reset_events.some(
+                (r: Row) => r.status === "scheduled",
+              )}
+              onClick={() =>
+                edit("reset", {
+                  due_at: "",
+                  restock: 0,
+                  product_id:
+                    data.all_products.find((p: Row) => p.category === "tech")
+                      ?.id || "",
+                  confirmed: false,
+                })
+              }
+            >
+              <Plus size={17} />
+              Запланировать
+            </button>
+          </div>
+          <p>
+            Баллы маркета обнуляются после предупреждения минимум за 120 часов.
+            Принятые ролики, просмотры, топ-статус, бонусы колеса и бесплатные
+            вращения сохраняются.
+          </p>
+          <p className="small muted">
+            Отложенные награды и возвраты по отменённым обменам поступают в
+            текущий баланс, в том числе после обнуления. Оформленные обмены
+            сохраняются.
+          </p>
+          {data.reset_events.map((r: Row) => (
+            <div className="record" key={r.id}>
+              <div className="record-content">
+                <b>{date(r.due_at)} МСК</b>
+                <small>
+                  {
+                    (
+                      {
+                        scheduled: "Запланировано",
+                        completed: "Выполнено",
+                        cancelled: "Отменено",
+                      } as Row
+                    )[r.status]
+                  }
+                </small>
+              </div>
+              {r.status === "scheduled" && (
+                <button
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => edit("cancel_reset", { id: r.id })}
+                >
+                  Отменить
+                </button>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
+      {section === "audit" && (
+        <section className="panel">
+          <h3>Журнал действий</h3>
+          {data.operations.length ? (
+            data.operations.map((op: Row) => (
+              <div className="record compact" key={op.id}>
+                <div className="record-content">
+                  <b>
+                    {(
+                      {
+                        approve: "Ролик принят",
+                        reject: "Ролик отклонён",
+                        views: "Просмотры учтены",
+                        redeem: "Обмен подарка",
+                        spin: "Вращение",
+                        adjust: "Корректировка",
+                        mission_update: "Миссия изменена",
+                        product_update: "Подарок изменён",
+                        settings_update: "Правила изменены",
+                        reset: "Баллы обнулены",
+                        reset_schedule: "Обнуление запланировано",
+                        reset_cancel: "Обнуление отменено",
+                        cancel_order: "Обмен отменён",
+                        order_update: "Обмен обновлён",
+                      } as Row
+                    )[op.kind] || op.kind}
+                  </b>
+                  <small>
+                    Кто: {op.actor} · участник: {op.target}
+                  </small>
+                </div>
+                <small>{date(op.created_at)} МСК</small>
+              </div>
+            ))
+          ) : (
+            <p className="muted">Действий ещё нет.</p>
+          )}
+        </section>
+      )}
+      {modal && (
+        <div className="modal-backdrop">
+          <section
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Редактирование"
+          >
+            <header>
+              <h2>
+                {
+                  (
+                    {
+                      mission: "Настройки миссии",
+                      product: "Настройки подарка",
+                      review:
+                        form.action === "approve"
+                          ? "Принять ролик"
+                          : "Отклонить ролик",
+                      views: "Учесть просмотры",
+                      adjust: "Корректировка баланса",
+                      order: "Обработка обмена",
+                      reset: "Запланировать обнуление",
+                      cancel_reset: "Отменить обнуление",
+                    } as Row
+                  )[modal.type]
+                }
+              </h2>
+              <button
+                className="icon-button"
+                aria-label="Закрыть"
+                onClick={() => setModal(null)}
+              >
+                <X />
+              </button>
+            </header>
+            {error && (
+              <div className="alert" role="alert">
+                {error}
+              </div>
+            )}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const routes: Row = {
+                  mission: "missions",
+                  product: "products",
+                  review: "review",
+                  views: "views",
+                  adjust: "adjust",
+                  order: "orders",
+                  reset: "resets",
+                  cancel_reset: "resets/cancel",
+                };
+                const payload =
+                  modal.type === "views"
+                    ? {
+                        ...form,
+                        sampled_at: new Date(form.sampled_at).toISOString(),
+                      }
+                    : modal.type === "reset"
+                      ? {
+                          due_at: new Date(form.due_at).toISOString(),
+                          restock: form.product_id
+                            ? { [form.product_id]: form.restock }
+                            : {},
+                        }
+                      : form;
+                save(routes[modal.type], payload);
+              }}
+            >
+              {modal.type === "mission" && (
+                <>
+                  <F label="Название">
+                    <input
+                      required
+                      maxLength={150}
+                      value={form.title}
+                      onChange={(e) => set("title", e.target.value)}
+                    />
+                  </F>
+                  <F label="Описание, требования, примеры и ссылки">
+                    <textarea
+                      required
+                      rows={9}
+                      maxLength={12000}
+                      value={form.description}
+                      onChange={(e) => set("description", e.target.value)}
+                    />
+                  </F>
+                  <F label="Сложность">
+                    <select
+                      value={form.difficulty}
+                      onChange={(e) => {
+                        const complex = e.target.value === "complex";
+                        setForm((old) => ({
+                          ...old,
+                          difficulty: e.target.value,
+                          base: complex ? 100 : 50,
+                          bonus1: complex ? 100 : 50,
+                          bonus2: complex ? 150 : 75,
+                          bonus3: complex ? 200 : 100,
+                        }));
+                      }}
+                    >
+                      <option value="simple">Простая</option>
+                      <option value="complex">Сложная</option>
+                    </select>
+                  </F>
+                  <div className="form-grid">
+                    <N label="За принятие" name="base" form={form} set={set} />
+                    <N
+                      label="Бонус: 500–1 999"
+                      name="bonus1"
+                      form={form}
+                      set={set}
+                    />
+                    <N
+                      label="Бонус: 2 000–4 999"
+                      name="bonus2"
+                      form={form}
+                      set={set}
+                    />
+                    <N
+                      label="Бонус: 5 000+"
+                      name="bonus3"
+                      form={form}
+                      set={set}
+                    />
+                    <N
+                      label="Порядок"
+                      name="position"
+                      form={form}
+                      set={set}
+                      max={1000}
+                    />
+                  </div>
+                  <T
+                    label="Опубликовать миссию"
+                    name="active"
+                    form={form}
+                    set={set}
+                  />
+                  <p className="small muted">
+                    Уже отправленные ролики сохранят обещанные награды.
+                  </p>
+                </>
+              )}
+              {modal.type === "product" && (
+                <>
+                  <F label="Название">
+                    <input
+                      required
+                      value={form.name}
+                      onChange={(e) => set("name", e.target.value)}
+                    />
+                  </F>
+                  <F label="Описание">
+                    <textarea
+                      rows={3}
+                      value={form.description}
+                      onChange={(e) => set("description", e.target.value)}
+                    />
+                  </F>
+                  <F label="Категория">
+                    <select
+                      value={form.category}
+                      onChange={(e) => set("category", e.target.value)}
+                    >
+                      <option value="certificate">Сертификат</option>
+                      <option value="tech">Техника</option>
+                    </select>
+                  </F>
+                  <div className="form-grid">
+                    <N
+                      label="Цена в баллах"
+                      name="price"
+                      form={form}
+                      set={set}
+                      min={1}
+                    />
+                    <N
+                      label="Доступный остаток"
+                      name="stock"
+                      form={form}
+                      set={set}
+                    />
+                    <N
+                      label="Минимум принятых роликов"
+                      name="min_videos"
+                      form={form}
+                      set={set}
+                      max={1000}
+                    />
+                  </div>
+                  <T
+                    label="Требовать топ-статус"
+                    name="requires_top"
+                    form={form}
+                    set={set}
+                  />
+                  <T
+                    label="Опубликовать подарок"
+                    name="active"
+                    form={form}
+                    set={set}
+                  />
+                </>
+              )}
+              {modal.type === "review" && (
+                <>
+                  <h3>{form.title}</h3>
+                  {form.action === "approve" ? (
+                    <p>
+                      За принятие будет начислено {form.base} баллов по
+                      условиям, сохранённым при отправке.
+                    </p>
+                  ) : (
+                    <F label="Причина отказа">
+                      <textarea
+                        required
+                        maxLength={1000}
+                        rows={4}
+                        value={form.reason}
+                        onChange={(e) => set("reason", e.target.value)}
+                      />
+                    </F>
+                  )}
+                </>
+              )}
+              {modal.type === "views" && (
+                <>
+                  <p>{form.title}</p>
+                  <N
+                    label="Просмотры за первые 14 дней"
+                    name="views"
+                    form={form}
+                    set={set}
+                    max={1e9}
+                  />
+                  <F label="Время снимка статистики (ваш часовой пояс)">
+                    <input
+                      type="datetime-local"
+                      required
+                      value={form.sampled_at}
+                      onChange={(e) => set("sampled_at", e.target.value)}
+                    />
+                  </F>
+                  <F label="Подтверждение: ссылка на снимок или описание источника">
+                    <textarea
+                      rows={4}
+                      minLength={5}
+                      required
+                      value={form.evidence}
+                      onChange={(e) => set("evidence", e.target.value)}
+                    />
+                  </F>
+                  <p className="small muted">
+                    Текущие просмотры после 14 дней не заменяют исторический
+                    снимок. Если подтверждения нет, оставьте заявку без
+                    начисления до выяснения.
+                  </p>
+                </>
+              )}
+              {modal.type === "adjust" && (
+                <>
+                  <h3>{form.name}</h3>
+                  <F label="Что изменить">
+                    <select
+                      value={form.currency}
+                      onChange={(e) => set("currency", e.target.value)}
+                    >
+                      <option value="points">Баллы для маркета</option>
+                      <option value="bonuses">Бонусы для колеса</option>
+                      <option value="free_spins">Бесплатные вращения</option>
+                    </select>
+                  </F>
+                  <N
+                    label="Изменение (минус — списание)"
+                    name="amount"
+                    form={form}
+                    set={set}
+                    min={-100000}
+                  />
+                  <F label="Причина">
+                    <textarea
+                      required
+                      minLength={3}
+                      value={form.reason}
+                      onChange={(e) => set("reason", e.target.value)}
+                    />
+                  </F>
+                </>
+              )}
+              {modal.type === "order" && (
+                <>
+                  <h3>
+                    {form.product_name} · {form.user_name}
+                  </h3>
+                  <F label="Статус">
+                    <select
+                      value={form.status}
+                      onChange={(e) => set("status", e.target.value)}
+                    >
+                      <option value="pending" disabled>
+                        Оформлен
+                      </option>
+                      <option value="processing">В обработке</option>
+                      <option value="delivered">Выдан</option>
+                      <option value="cancelled">
+                        Отменить с возвратом баллов
+                      </option>
+                    </select>
+                  </F>
+                  <F label="Информация для участника (код сертификата или порядок получения)">
+                    <textarea
+                      required={form.status === "delivered"}
+                      rows={4}
+                      value={form.delivery}
+                      onChange={(e) => set("delivery", e.target.value)}
+                    />
+                  </F>
+                  {form.status === "cancelled" && (
+                    <div className="notice warning">
+                      Баллы вернутся на текущий баланс, подарок — в доступный
+                      остаток.
+                    </div>
+                  )}
+                </>
+              )}
+              {modal.type === "reset" && (
+                <>
+                  <F label="Дата и время обнуления (часовой пояс устройства)">
+                    <input
+                      type="datetime-local"
+                      required
+                      value={form.due_at}
+                      onChange={(e) => set("due_at", e.target.value)}
+                    />
+                  </F>
+                  <F label="Пополнить после обнуления">
+                    <select
+                      value={form.product_id}
+                      onChange={(e) => set("product_id", e.target.value)}
+                    >
+                      <option value="">Без пополнения</option>
+                      {data.all_products
+                        .filter((p: Row) => p.category === "tech")
+                        .map((p: Row) => (
+                          <option value={p.id} key={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                    </select>
+                  </F>
+                  <N
+                    label="Добавить единиц техники"
+                    name="restock"
+                    form={form}
+                    set={set}
+                  />
+                  <div className="notice warning">
+                    Участники сразу увидят предупреждение. Через минимум 120
+                    часов баллы маркета обнулятся. Бонусы колеса, бесплатные
+                    вращения, прогресс и статус сохранятся. Отложенные награды и
+                    возвраты поступят в новый баланс.
+                  </div>
+                  <T
+                    label="Подтверждаю дату, правила обнуления и отправку предупреждения"
+                    name="confirmed"
+                    form={form}
+                    set={set}
+                  />
+                </>
+              )}
+              {modal.type === "cancel_reset" && (
+                <p>
+                  Баланс участников сохранится. Система сообщит им об отмене
+                  обнуления.
+                </p>
+              )}
+              <button
+                className="wide"
+                disabled={
+                  busy ||
+                  (modal.type === "reset" && !form.confirmed) ||
+                  (modal.type === "order" && form.status === "pending")
+                }
+              >
+                {busy ? "Сохраняем…" : "Подтвердить и сохранить"}
+              </button>
+            </form>
+          </section>
+        </div>
+      )}
+    </>
+  );
+}

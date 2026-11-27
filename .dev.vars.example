@@ -1,0 +1,4 @@
+# Copy to .dev.vars for LOCAL development only. Never commit tokens.
+BOT_TOKEN=
+BOT_USERNAME=
+OWNER_TELEGRAM_ID=

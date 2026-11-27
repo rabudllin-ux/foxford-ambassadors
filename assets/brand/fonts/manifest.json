@@ -1,0 +1,77 @@
+{
+  "retrieved_on": "2026-11-27",
+  "reference_page": "https://foxford.ru/",
+  "reference_stylesheet": "https://assets-foxford-ru.ngcdn.ru/assets/vite/css/styles.D3bMhOsX.css",
+  "files": [
+    {
+      "name": "circe_bold.woff2",
+      "source": "https://static.ngcdn.ru/assets/fonts/circe_bold.woff2",
+      "bytes": 98824,
+      "sha256": "3e0a540dd0cdac09c60e1485af487ca6c60a10d23d239c3285d4f50f3024d618",
+      "signature": "wOF2"
+    },
+    {
+      "name": "circe_light.woff2",
+      "source": "https://static.ngcdn.ru/assets/fonts/circe_light.woff2",
+      "bytes": 98408,
+      "sha256": "d3cea888f04ba1dfee74c2e7df507ba4ca6f6a1911c3d8b66fc5f1fd49989a68",
+      "signature": "wOF2"
+    },
+    {
+      "name": "circe_regular.woff2",
+      "source": "https://static.ngcdn.ru/assets/fonts/circe_regular.woff2",
+      "bytes": 97244,
+      "sha256": "17c3d0410143662664ece37540d7822e25e3fc796a42596769d1d395ae43882d",
+      "signature": "wOF2"
+    },
+    {
+      "name": "Roboto_Mono_cyrillic_ext.woff2",
+      "source": "https://static.ngcdn.ru/assets/fonts/Roboto_Mono_cyrillic_ext.woff2",
+      "bytes": 13692,
+      "sha256": "936c5e4140895fc7b30805e8fd14af373c977e19c78c2784f00cf352b5b1a088",
+      "signature": "wOF2"
+    },
+    {
+      "name": "Roboto_Mono_cyrillic.woff2",
+      "source": "https://static.ngcdn.ru/assets/fonts/Roboto_Mono_cyrillic.woff2",
+      "bytes": 7408,
+      "sha256": "9f80631b5a27e5b8bf1779cf40d5dfc3f5e12f1b99e26e5b9067fb7adc33739c",
+      "signature": "wOF2"
+    },
+    {
+      "name": "Roboto_Mono_greek.woff2",
+      "source": "https://static.ngcdn.ru/assets/fonts/Roboto_Mono_greek.woff2",
+      "bytes": 5912,
+      "sha256": "e479516d3c0e2375dcb5fe6ee631cabf4a72467d078e173cfc6e6b0179bc9cca",
+      "signature": "wOF2"
+    },
+    {
+      "name": "Roboto_Mono_latin-ext.woff2",
+      "source": "https://static.ngcdn.ru/assets/fonts/Roboto_Mono_latin-ext.woff2",
+      "bytes": 9592,
+      "sha256": "4a9ab7a85c8a9821db7a82f01be7d1dbc01a158fc4b42acc427d9bdff9eac357",
+      "signature": "wOF2"
+    },
+    {
+      "name": "Roboto_Mono_latin.woff2",
+      "source": "https://static.ngcdn.ru/assets/fonts/Roboto_Mono_latin.woff2",
+      "bytes": 12684,
+      "sha256": "c49e5f206c0ba05fab722703bcfc6c83d517b15cb50dd56b5ce4e4d9fafa49a4",
+      "signature": "wOF2"
+    },
+    {
+      "name": "Roboto_Mono_vietnamese.woff2",
+      "source": "https://static.ngcdn.ru/assets/fonts/Roboto_Mono_vietnamese.woff2",
+      "bytes": 4580,
+      "sha256": "c2e3862d2d0ecd7773912933a14210f23c7a89e27048536c6676eb9c1eb153dd",
+      "signature": "wOF2"
+    },
+    {
+      "name": "TTFoxfordExtraBold.woff2",
+      "source": "https://static.ngcdn.ru/assets/fonts/TTFoxfordExtraBold.woff2",
+      "bytes": 40948,
+      "sha256": "2794081db6b1af0368cd12819f1087e24c33d1dab1a4ed7301a60f369484c15e",
+      "signature": "wOF2"
+    }
+  ]
+}
