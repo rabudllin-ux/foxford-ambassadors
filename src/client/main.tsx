@@ -963,7 +963,7 @@ function App() {
               <PageTitle
                 eyebrow="ПРИГЛАШАЙ. СОЗДАВАЙ. ПРОБУЙ."
                 title="Колесо фоксиков"
-                text="Потрать бонусы или бесплатное вращение. Выигранные баллы поступят на баланс для подарков."
+                text="Вращение и подарки оплачиваются с одного баланса. Выигрыш поступает на этот же баланс."
               />
               <div className="wheel-layout">
                 <section className="panel wheel-panel">
@@ -995,7 +995,7 @@ function App() {
                       !config.wheel_enabled ||
                       (!!user &&
                         user.free_spins < 1 &&
-                        user.bonuses < config.spin_cost)
+                        user.points < config.spin_cost)
                     }
                     onClick={spin}
                   >
@@ -1009,10 +1009,10 @@ function App() {
                         "Войти, чтобы вращать"
                       ) : user.free_spins ? (
                         "Использовать бесплатное вращение"
-                      ) : user.bonuses < config.spin_cost ? (
-                        "Недостаточно бонусов"
+                      ) : user.points < config.spin_cost ? (
+                        "Недостаточно баллов"
                       ) : (
-                        `Вращать за ${config.spin_cost} бонусов`
+                        `Вращать за ${config.spin_cost} баллов`
                       )
                     ) : (
                       "Скоро запустим колесо"
@@ -1028,8 +1028,8 @@ function App() {
                   <section className="panel">
                     <h3>Чем оплатить вращение</h3>
                     <div className="record compact">
-                      <span>Бонусы для колеса</span>
-                      <strong>{user ? format(user.bonuses) : "—"}</strong>
+                      <span>Общий баланс баллов</span>
+                      <strong>{user ? format(user.points) : "—"}</strong>
                     </div>
                     <div className="record compact">
                       <span>Бесплатные вращения</span>
@@ -1045,10 +1045,10 @@ function App() {
                     <IconBox tone="orange">
                       <Users />
                     </IconBox>
-                    <h3>Как получить бонусы</h3>
+                    <h3>Как получить баллы</h3>
                     <p>
                       {config.referral_enabled
-                        ? `Пригласи друга. После его первого принятого ролика получишь ${config.referral_bonus} бонусов.`
+                        ? `Пригласи друга. После его первого принятого ролика получишь ${config.referral_bonus} баллов на общий баланс.`
                         : "Награды за приглашения пока отключены. Администратор сообщит об их запуске."}
                     </p>
                     <button

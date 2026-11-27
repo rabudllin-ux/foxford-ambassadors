@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
-function database() {
+function database(unified = true) {
   const db = new DatabaseSync(":memory:");
   db.exec(
     readFileSync(
@@ -25,6 +25,13 @@ function database() {
   db.exec(
     "INSERT INTO users(id,name) VALUES('admin','Owner'),('one','One'),('two','Two');",
   );
+  if (unified)
+    db.exec(
+      readFileSync(
+        new URL("../migrations/0004_unified_balance.sql", import.meta.url),
+        "utf8",
+      ),
+    );
   return db;
 }
 function op(
@@ -154,7 +161,7 @@ test("a redemption invalidates a stale stock edit so it cannot resurrect the pri
 test("top status requires both thresholds and survives reset; reset and restock only once", () => {
   const db = database();
   db.exec(
-    "UPDATE users SET accepted=10,views=9999,points=700,bonuses=50,free_spins=2 WHERE id='one'",
+    "UPDATE users SET accepted=10,views=9999,points=750,free_spins=2 WHERE id='one'",
   );
   assert.equal(one(db, "SELECT top_at FROM users WHERE id='one'").top_at, null);
   db.exec("UPDATE users SET views=10000 WHERE id='one'");
@@ -167,7 +174,7 @@ test("top status requires both thresholds and survives reset; reset and restock 
   assert.equal(u.points, 0);
   assert.equal(u.views, 10000);
   assert.equal(u.accepted, 10);
-  assert.equal(u.bonuses, 50);
+  assert.equal(u.bonuses, 0);
   assert.equal(u.free_spins, 2);
   assert.ok(u.top_at);
   assert.throws(
@@ -180,7 +187,7 @@ test("top status requires both thresholds and survives reset; reset and restock 
   );
   db.close();
 });
-test("referral reward once on first accepted video, distinct spin balances and stale wheel version", () => {
+test("referrals, paid spins and wins use the same points balance", () => {
   const db = database();
   db.exec(
     "UPDATE users SET inviter='two' WHERE id='one'; UPDATE settings SET data=json_set(data,'$.wheel_enabled',json('true'))",
@@ -197,7 +204,7 @@ test("referral reward once on first accepted video, distinct spin balances and s
     referral_enabled: 1,
     referral_bonus: 50,
   });
-  assert.equal(one(db, "SELECT bonuses FROM users WHERE id='two'").bonuses, 50);
+  assert.equal(one(db, "SELECT points FROM users WHERE id='two'").points, 50);
   op(db, "spin1", "spin", "two", "wheel", {
     points: 300,
     free: 0,
@@ -211,7 +218,7 @@ test("referral reward once on first accepted video, distinct spin balances and s
       op(db, "spin2", "spin", "two", "wheel", {
         points: 300,
         free: 0,
-        cost: 50,
+        cost: 350,
         version: 1,
       }),
     /SPIN_BALANCE/,

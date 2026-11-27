@@ -555,7 +555,7 @@ async function api(request: Request, env: Env): Promise<Response> {
         "manual",
         {
           amount: integer(b.amount, "Сумма", -100000, 100000),
-          currency: b.currency,
+          currency: b.currency === "bonuses" ? "points" : b.currency,
           reason: textField(b.reason, "Причина", 1000, 3),
         },
       ),
@@ -808,7 +808,7 @@ export default {
           "REDEEM_UNAVAILABLE",
           "Обмен недоступен: проверьте баланс, условия и наличие подарка.",
         ],
-        ["SPIN_BALANCE", "Недостаточно бонусов или бесплатных вращений."],
+        ["SPIN_BALANCE", "Недостаточно баллов или бесплатных вращений."],
         ["WHEEL_CHANGED", "Настройки колеса изменились. Обновите страницу."],
         ["one_reset", "Обнуление уже запланировано."],
         ["reset_events.status", "Обнуление уже запланировано."],
