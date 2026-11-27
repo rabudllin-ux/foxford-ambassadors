@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   UserRound,
@@ -39,9 +39,11 @@ import {
   LoaderCircle,
   Star,
 } from "lucide-react";
-import { api, tg, format, date } from "./api";
+import { api, tg, format, date, ApiError } from "./api";
 import "./style.css";
 import { Admin } from "./Admin";
+import { Wheel, type WheelPrize } from "./Wheel";
+import { rotationForWinner } from "./wheel-geometry";
 
 type Row = Record<string, any>;
 const icons = [Music2, Film, Lightbulb, BookOpen, MessageCircle];
@@ -172,9 +174,28 @@ function Modal({
   close: () => void;
   children: React.ReactNode;
 }) {
+  const dialogRef = useRef<HTMLElement>(null);
   useEffect(() => {
+    const previousFocus = document.activeElement as HTMLElement | null;
+    dialogRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
     const handler = (e: KeyboardEvent) => {
       if (e.key === "Escape") close();
+      if (e.key === "Tab") {
+        const controls = Array.from(
+          dialogRef.current?.querySelectorAll<HTMLElement>(
+            'button:not(:disabled),a[href],input:not(:disabled),textarea:not(:disabled),select:not(:disabled),[tabindex="0"]',
+          ) || [],
+        ).filter((node) => node.getClientRects().length);
+        const first = controls[0],
+          last = controls[controls.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last?.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first?.focus();
+        }
+      }
     };
     document.addEventListener("keydown", handler);
     const old = document.body.style.overflow;
@@ -182,6 +203,7 @@ function Modal({
     return () => {
       document.removeEventListener("keydown", handler);
       document.body.style.overflow = old;
+      if (previousFocus?.isConnected) previousFocus.focus();
     };
   }, []);
   return (
@@ -192,6 +214,7 @@ function Modal({
       }}
     >
       <section
+        ref={dialogRef}
         className="modal"
         role="dialog"
         aria-modal="true"
@@ -262,6 +285,10 @@ function App() {
   const [spinning, setSpinning] = useState(false),
     [rotation, setRotation] = useState(0),
     [win, setWin] = useState<number | null>(null);
+  const [missionFilter, setMissionFilter] = useState("all");
+  const [wheelSnapshot, setWheelSnapshot] = useState<WheelPrize[] | null>(null);
+  const spinLock = useRef(false);
+  const pendingSpinKey = useRef<string | null>(null);
   const user = personal?.user;
   async function refresh() {
     const publicResult = await api("/public");
@@ -278,7 +305,8 @@ function App() {
   useEffect(() => {
     tg()?.ready();
     tg()?.expand();
-    tg()?.setHeaderColor?.("#f7f7fa");
+    tg()?.setHeaderColor?.("#ffffff");
+    tg()?.setBackgroundColor?.("#ffffff");
     refresh().catch((e) => setError(e.message));
   }, []);
   useEffect(() => {
@@ -328,39 +356,51 @@ function App() {
       setToast(success);
     } catch (e) {
       setError((e as Error).message);
+      document
+        .querySelector(".modal")
+        ?.scrollTo({ top: 0, behavior: "smooth" });
     } finally {
       setBusy(false);
     }
   }
   async function spin() {
-    if (!requireUser() || spinning) return;
+    if (!requireUser() || spinLock.current) return;
+    spinLock.current = true;
     setSpinning(true);
     setError("");
     setWin(null);
+    pendingSpinKey.current ||= crypto.randomUUID();
     try {
-      const result = await api("/spin", {}),
-        segment = 360 / result.prizes.length;
-      setRotation(
-        (old) =>
-          old +
-          1800 +
-          ((360 - (result.index + 0.5) * segment - (old % 360) + 360) % 360),
+      const result = await api("/spin", {}, pendingSpinKey.current);
+      pendingSpinKey.current = null;
+      setWheelSnapshot(result.prizes);
+      setRotation((old) =>
+        rotationForWinner(old, result.index, result.prizes.length),
       );
-      await new Promise((resolve) => setTimeout(resolve, 4500));
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+        await new Promise((resolve) => setTimeout(resolve, 4350));
       setWin(result.points);
       tg()?.HapticFeedback?.notificationOccurred("success");
       await refresh();
     } catch (e) {
+      if (e instanceof ApiError && e.status < 500)
+        pendingSpinKey.current = null;
       setError((e as Error).message);
     } finally {
+      spinLock.current = false;
       setSpinning(false);
     }
   }
   if (!pub)
     return (
       <div className="loading-screen">
-        <Fox />
-        <h2>Собираем твои возможности</h2>
+        <img
+          src="/brand/foxford-logo.svg"
+          width="137"
+          height="40"
+          alt="Фоксфорд"
+        />
+        <h2>Загружаем клуб</h2>
         {error ? (
           <>
             <p>{error}</p>
@@ -378,70 +418,51 @@ function App() {
   const reset = personal?.reset;
   return (
     <div className="layout">
-      <aside className="sidebar">
-        <a
-          className="brand"
-          href="/"
-          onClick={(e) => {
-            e.preventDefault();
-            navigate("missions");
-          }}
-        >
-          <Fox />
-          <span>
-            фоксфорд<small>клуб амбассадоров</small>
-          </span>
-        </a>
-        <div className="sidebar-label">ТВОЯ ТЕРРИТОРИЯ</div>
-        <nav>
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              className={tab === t.id ? "active" : ""}
-              onClick={() => navigate(t.id)}
-            >
-              <t.icon size={21} />
-              {t.label}
-              {tab === t.id && <span className="nav-dot" />}
-            </button>
-          ))}
-        </nav>
-        <div className="sidebar-bottom">
-          <div className="club-card">
-            <Sparkles size={22} />
-            <b>
-              Всё получается,
-              <br />
-              когда интересно
-            </b>
-            <p>Твои идеи могут больше.</p>
-          </div>
-          <button className="admin-link" onClick={() => navigate("admin")}>
-            <ShieldCheck size={18} />
-            Админка
-          </button>
-        </div>
-      </aside>
       <div className="workspace">
         <header className="topbar">
-          <div className="mobile-brand">
-            <Fox />
-            <strong>фоксфорд</strong>
-          </div>
-          <span className="breadcrumb">
-            Клуб амбассадоров <ChevronRight size={14} />{" "}
-            <b>{tab === "admin" ? "Управление" : activeTab?.label}</b>
+          <a
+            className="brand"
+            href="/"
+            aria-label="Фоксфорд — миссии"
+            onClick={(e) => {
+              e.preventDefault();
+              navigate("missions");
+            }}
+          >
+            <img
+              src="/brand/foxford-logo.svg"
+              alt="Фоксфорд"
+              width="137"
+              height="40"
+            />
+          </a>
+          <span className="brand-program">
+            Клуб
+            <br />
+            амбассадоров
           </span>
-          <div className="topbar-right">
-            <span className="test-label">Клуб создателей</span>
-            <button
-              className="avatar"
-              title="Личный кабинет"
-              onClick={() => navigate("profile")}
-            >
-              {user ? user.name.charAt(0) : <UserRound size={19} />}
-            </button>
-          </div>
+          <nav className="desktop-nav" aria-label="Разделы клуба">
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                className={tab === t.id ? "active" : ""}
+                aria-current={tab === t.id ? "page" : undefined}
+                onClick={() => navigate(t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </nav>
+          <button
+            className="account-button"
+            aria-label={
+              user ? `Личный кабинет: ${user.name}` : "Войти в личный кабинет"
+            }
+            onClick={() => navigate("profile")}
+          >
+            <UserRound size={19} />
+            <span>{user ? user.name.split(" ")[0] : "Личный кабинет"}</span>
+          </button>
         </header>
         <main>
           {(error || authError) && (
@@ -478,134 +499,147 @@ function App() {
           {tab === "missions" && (
             <>
               <section className="hero">
-                <div className="hero-copy">
-                  <div className="eyebrow">
-                    <span />
-                    АМБАССАДОРЫ ФОКСФОРДА
-                  </div>
-                  <h1>
-                    Твои идеи.
-                    <br />
-                    <span>Твои возможности.</span>
-                  </h1>
-                  <p>
-                    Снимай видео о том, что тебе нравится.
-                    <br />
-                    Зарабатывай баллы и выбирай подарки.
-                  </p>
-                  <div className="hero-bottom">
-                    <Badge tone="white">
-                      <Film size={15} />
-                      До {config.weekly_limit} роликов в неделю
-                    </Badge>
-                    <span>Начни с любой миссии</span>
-                  </div>
-                </div>
-                <div className="hero-art">
-                  <div className="orbit orbit-one" />
-                  <div className="orbit orbit-two" />
-                  <span className="art-star star-one">✦</span>
-                  <span className="art-star star-two">✦</span>
-                  <div className="fox-disc">
-                    <Fox />
-                  </div>
-                  <div className="art-sticker">
-                    <Sparkles size={19} />
-                    <b>от 50</b>
-                    <small>баллов за ролик</small>
-                  </div>
-                  <div className="art-pill">
-                    <Play size={15} fill="currentColor" />
-                    Твой следующий тренд
-                  </div>
+                <p className="program-label">Клуб амбассадоров Фоксфорда</p>
+                <h1>
+                  Снимай видео об учёбе.
+                  <br />
+                  Получай подарки.
+                </h1>
+                <p>
+                  Выбирай задание, публикуй ролик в TikTok и отправляй ссылку
+                  нам.
+                  <br />
+                  За принятые видео получай баллы и обменивай их в маркете.
+                </p>
+                <div className="hero-actions">
+                  <button
+                    onClick={() =>
+                      document
+                        .getElementById("mission-catalog")
+                        ?.scrollIntoView({
+                          behavior: window.matchMedia(
+                            "(prefers-reduced-motion: reduce)",
+                          ).matches
+                            ? "instant"
+                            : "smooth",
+                          block: "start",
+                        })
+                    }
+                  >
+                    Выбрать миссию
+                  </button>
+                  <button
+                    className="secondary"
+                    onClick={() => setModal({ type: "rules" })}
+                  >
+                    Как начисляются баллы
+                  </button>
                 </div>
               </section>
-              <div className="section-heading">
-                <div>
-                  <div className="eyebrow muted">СОЗДАВАЙ И ВДОХНОВЛЯЙ</div>
-                  <h2>
-                    Выбери свою миссию{" "}
-                    <span className="count">{missions.length}</span>
-                  </h2>
-                  <p>Одна идея — первый шаг к большому подарку.</p>
-                </div>
-                <button
-                  className="text-button"
-                  onClick={() => setModal({ type: "rules" })}
+              <StartGuide
+                submitted={Boolean(personal?.submissions.length)}
+                limit={config.weekly_limit}
+              />
+              <section className="catalog-heading" id="mission-catalog">
+                <h2>Что хочешь снять?</h2>
+                <p>
+                  До {config.weekly_limit} роликов в неделю на все миссии
+                  вместе. Неделя — с понедельника по воскресенье, по Москве.
+                </p>
+                <div
+                  className="mission-filters"
+                  role="group"
+                  aria-label="Сложность миссий"
                 >
-                  <BookOpen size={17} />
-                  Как это работает
-                </button>
-              </div>
-              <div className="mission-grid">
-                {missions.map((mission, i) => {
-                  const Icon = icons[i % icons.length];
-                  return (
-                    <article
-                      className={"mission-card tone-" + (i % 5)}
-                      key={mission.id}
+                  {[
+                    ["all", "Все миссии"],
+                    ["simple", "Простые"],
+                    ["complex", "Сложные"],
+                  ].map(([id, label]) => (
+                    <button
+                      key={id}
+                      className={missionFilter === id ? "active" : ""}
+                      aria-pressed={missionFilter === id}
+                      onClick={() => setMissionFilter(id)}
                     >
-                      <div className="card-top">
-                        <IconBox>
-                          <Icon size={25} />
-                        </IconBox>
-                        <Badge
-                          tone={
-                            mission.difficulty === "complex" ? "purple" : "soft"
-                          }
-                        >
-                          {mission.difficulty === "complex"
-                            ? "Сложная"
-                            : "Простая"}
-                        </Badge>
-                      </div>
-                      <h3>{mission.title}</h3>
-                      <p>{mission.description.split("\n")[0]}</p>
-                      <div className="mission-reward">
-                        <Sparkles size={18} />
-                        <strong>
-                          {mission.base}–{mission.base + mission.bonus3}
-                        </strong>
-                        <span>баллов</span>
-                        <small>с бонусом за просмотры</small>
-                      </div>
-                      <div className="card-actions">
-                        <button
-                          className="secondary"
-                          onClick={() => setModal({ type: "details", mission })}
-                        >
-                          Подробнее
-                        </button>
-                        <button
-                          onClick={() => {
-                            if (requireUser())
-                              setModal({ type: "submit", mission });
-                          }}
-                        >
-                          <Plus size={17} />
-                          Отправить ролик
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })}
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </section>
+              <div className="mission-grid">
+                {missions
+                  .filter(
+                    (m) =>
+                      missionFilter === "all" || m.difficulty === missionFilter,
+                  )
+                  .map((mission) => {
+                    const i = missions.findIndex((m) => m.id === mission.id);
+                    const Icon = icons[i % icons.length];
+                    return (
+                      <article
+                        className={"mission-card tone-" + (i % 5)}
+                        key={mission.id}
+                      >
+                        <div className="card-top">
+                          <span className="mission-kind">
+                            {mission.difficulty === "complex"
+                              ? "Сложная миссия"
+                              : "Простая миссия"}
+                          </span>
+                        </div>
+                        <h3>{mission.title}</h3>
+                        <p>{missionTeaser(mission)}</p>
+                        <div className="mission-reward">
+                          <strong>{mission.base} баллов</strong>
+                          <span>за принятый ролик</span>
+                          <small>
+                            Ещё до{" "}
+                            {Math.max(
+                              mission.bonus1,
+                              mission.bonus2,
+                              mission.bonus3,
+                            )}{" "}
+                            баллов — за просмотры за 14 дней
+                          </small>
+                        </div>
+                        <div className="card-actions">
+                          <button
+                            className="secondary"
+                            onClick={() =>
+                              setModal({ type: "details", mission })
+                            }
+                          >
+                            Подробнее
+                          </button>
+                          <button
+                            onClick={() => {
+                              if (requireUser())
+                                setModal({ type: "submit", mission });
+                            }}
+                          >
+                            <Plus size={17} />
+                            Отправить ролик
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
               </div>
               <div className="how-strip">
-                <IconBox tone="orange">
-                  <Gift size={24} />
-                </IconBox>
                 <div>
-                  <h3>Хороший контент заслуживает подарков</h3>
+                  <h3>На что потратить баллы?</h3>
                   <p>
-                    Обменивай баллы на сертификаты, а со статусом
-                    топ-амбассадора — на технику.
+                    {products.find((p) => p.id === "ozon")
+                      ? `Сертификат Ozon: ${format(products.find((p) => p.id === "ozon")!.price)} баллов. Условия обмена и наличие — в карточке подарка.`
+                      : "В маркете — подарки за баллы. У каждого указаны цена, наличие и условия обмена."}
                   </p>
                 </div>
                 <button
-                  className="text-button"
+                  className="secondary"
                   onClick={() => navigate("market")}
                 >
-                  В маркет <ChevronRight size={18} />
+                  Посмотреть подарки
                 </button>
               </div>
             </>
@@ -619,7 +653,7 @@ function App() {
                     ? `Привет, ${user.name.split(" ")[0]}!`
                     : "Твой личный кабинет"
                 }
-                text="Всё, что ты создаёшь, имеет значение."
+                text="Здесь — твои баллы, статус проверки роликов и оформленные подарки."
               />
               {user && ["admin", "moderator"].includes(user.role) && (
                 <button
@@ -657,11 +691,11 @@ function App() {
                         ].map(([s, l]) => (
                           <div key={s}>
                             <strong>
-                              {
-                                personal.submissions.filter(
-                                  (v: Row) => v.status === s,
-                                ).length
-                              }
+                              {s === "approved"
+                                ? user.accepted
+                                : personal.submissions.filter(
+                                    (v: Row) => v.status === s,
+                                  ).length}
                             </strong>
                             <span>{l}</span>
                           </div>
@@ -790,7 +824,7 @@ function App() {
               <PageTitle
                 eyebrow="ТВОЙ КОНТЕНТ ПРИНОСИТ БОЛЬШЕ"
                 title="Маркет подарков"
-                text="Маленькие радости и большие цели — выбирай своё."
+                text="Баллы списываются только после успешного оформления обмена. Условия и наличие указаны у каждого подарка."
               />
               <div className="market-balance">
                 <Sparkles size={22} />
@@ -806,7 +840,10 @@ function App() {
               <div className="section-heading">
                 <div>
                   <h2>Подарочные сертификаты</h2>
-                  <p>От трёх принятых роликов — и подарок твой.</p>
+                  <p>
+                    Проверь цену, нужное количество роликов и наличие в карточке
+                    подарка.
+                  </p>
                 </div>
               </div>
               <div className="product-grid">
@@ -865,7 +902,7 @@ function App() {
               <PageTitle
                 eyebrow="СОЗДАВАЙ БОЛЬШЕ. ПОЛУЧАЙ БОЛЬШЕ."
                 title="Топ-Амбассадор"
-                text="Твой следующий уровень в клубе Фоксфорда."
+                text="Выполни два условия — и получи постоянный доступ к разделу техники в маркете."
               />
               <section className="top-hero">
                 <div className="crown-disc">
@@ -878,12 +915,13 @@ function App() {
                 <h2>
                   {user?.top_at
                     ? "Ты — Топ-Амбассадор!"
-                    : "Твой контент может больше"}
+                    : "Открой технику в маркете"}
                 </h2>
                 <p>
-                  Снимай, вдохновляй, открывай технику в маркете.
+                  Достигни обоих показателей ниже. Учитываются принятые ролики и
+                  подтверждённые просмотры за первые 14 дней.
                   <br />
-                  Прогресс за всё время, без ежемесячного старта с нуля.
+                  Прогресс копится за всё время участия.
                 </p>
               </section>
               <div className="progress-grid">
@@ -925,37 +963,24 @@ function App() {
               <PageTitle
                 eyebrow="ПРИГЛАШАЙ. СОЗДАВАЙ. ПРОБУЙ."
                 title="Колесо фоксиков"
-                text="Ещё один повод делиться тем, что тебе нравится."
+                text="Потрать бонусы или бесплатное вращение. Выигранные баллы поступят на баланс для подарков."
               />
               <div className="wheel-layout">
                 <section className="panel wheel-panel">
-                  <Badge tone="purple">До 300 баллов за вращение</Badge>
-                  <div className="wheel-wrap">
-                    <div className="wheel-pointer" />
-                    <div
-                      className="wheel"
-                      style={{
-                        transform: `rotate(${rotation}deg)`,
-                        background: `conic-gradient(${config.wheel_prizes.map((_: Row, i: number) => `${["#ede3ff", "#ffca9f", "#d6f5df", "#ffe8a2", "#c5c4ff", "#ffd1e0"][i % 6]} ${(i * 100) / config.wheel_prizes.length}% ${((i + 1) * 100) / config.wheel_prizes.length}%`).join(",")})`,
-                      }}
-                    >
-                      {config.wheel_prizes.map((p: Row, i: number) => (
-                        <span
-                          key={i}
-                          className="wheel-label"
-                          style={{
-                            transform: `rotate(${((i + 0.5) * 360) / config.wheel_prizes.length}deg) translateY(-108px)`,
-                          }}
-                        >
-                          <b>{p.points}</b>
-                          <small>баллов</small>
-                        </span>
-                      ))}
-                      <div className="wheel-center">
-                        <Fox />
-                      </div>
-                    </div>
-                  </div>
+                  <Badge tone="purple">
+                    До{" "}
+                    {Math.max(
+                      ...(wheelSnapshot || config.wheel_prizes).map(
+                        (p: WheelPrize) => p.points,
+                      ),
+                    )}{" "}
+                    баллов за вращение
+                  </Badge>
+                  <Wheel
+                    prizes={wheelSnapshot || config.wheel_prizes}
+                    rotation={rotation}
+                    spinning={spinning}
+                  />
                   {win !== null && (
                     <div className="win" role="status">
                       {win > 0
@@ -965,7 +990,13 @@ function App() {
                   )}
                   <button
                     className="wide"
-                    disabled={spinning || !config.wheel_enabled}
+                    disabled={
+                      spinning ||
+                      !config.wheel_enabled ||
+                      (!!user &&
+                        user.free_spins < 1 &&
+                        user.bonuses < config.spin_cost)
+                    }
                     onClick={spin}
                   >
                     {spinning ? (
@@ -974,8 +1005,12 @@ function App() {
                         Колесо вращается
                       </>
                     ) : config.wheel_enabled ? (
-                      user?.free_spins ? (
+                      !user ? (
+                        "Войти, чтобы вращать"
+                      ) : user.free_spins ? (
                         "Использовать бесплатное вращение"
+                      ) : user.bonuses < config.spin_cost ? (
+                        "Недостаточно бонусов"
                       ) : (
                         `Вращать за ${config.spin_cost} бонусов`
                       )
@@ -985,38 +1020,40 @@ function App() {
                   </button>
                   <p className="small muted">
                     {config.wheel_enabled
-                      ? "Результат выбирается сервером по опубликованным вероятностям."
-                      : "Условия и вероятности будут опубликованы до запуска."}
+                      ? "Выигрыш сразу поступает на баланс баллов. Размер секторов не отражает вероятность — точные шансы указаны ниже."
+                      : "Сейчас вращения закрыты. Когда администратор запустит колесо, здесь появится доступная попытка."}
                   </p>
                 </section>
                 <div>
                   <section className="panel">
-                    <h3>Твои возможности</h3>
+                    <h3>Чем оплатить вращение</h3>
                     <div className="record compact">
                       <span>Бонусы для колеса</span>
-                      <strong>{format(user?.bonuses)}</strong>
+                      <strong>{user ? format(user.bonuses) : "—"}</strong>
                     </div>
                     <div className="record compact">
                       <span>Бесплатные вращения</span>
-                      <strong>{format(user?.free_spins)}</strong>
+                      <strong>{user ? format(user.free_spins) : "—"}</strong>
                     </div>
                     <p className="small muted">
-                      Бонусы для колеса учитываются отдельно от баллов для
-                      подарков.
+                      Бонусы тратятся только на вращения. Баллы — на подарки в
+                      маркете. Сначала используется бесплатное вращение, если
+                      оно есть.
                     </p>
                   </section>
                   <section className="panel">
                     <IconBox tone="orange">
                       <Users />
                     </IconBox>
-                    <h3>Вместе интереснее</h3>
+                    <h3>Как получить бонусы</h3>
                     <p>
                       {config.referral_enabled
                         ? `Пригласи друга. После его первого принятого ролика получишь ${config.referral_bonus} бонусов.`
-                        : "Реферальная программа готовится к запуску. Поделись клубом с друзьями."}
+                        : "Награды за приглашения пока отключены. Администратор сообщит об их запуске."}
                     </p>
                     <button
                       className="secondary wide"
+                      disabled={!config.referral_enabled}
                       onClick={async () => {
                         if (!requireUser()) return;
                         const link = `https://t.me/${pub.bot_username}?startapp=ref_${user.id}`;
@@ -1040,13 +1077,15 @@ function App() {
                   </section>
                   {config.wheel_enabled && (
                     <section className="panel">
-                      <h3>Честные вероятности</h3>
-                      {config.wheel_prizes.map((p: Row, i: number) => (
-                        <div className="record compact" key={i}>
-                          <span>{p.points} баллов</span>
-                          <b>{p.weight / 100}%</b>
-                        </div>
-                      ))}
+                      <h3>Призы и шанс выигрыша</h3>
+                      {(wheelSnapshot || config.wheel_prizes).map(
+                        (p: WheelPrize, i: number) => (
+                          <div className="record compact" key={i}>
+                            <span>{p.points} баллов</span>
+                            <b>{p.weight / 100}%</b>
+                          </div>
+                        ),
+                      )}
                     </section>
                   )}
                 </div>
@@ -1092,6 +1131,12 @@ function App() {
             ))}
           <footer>
             <span>Фоксфорд · Клуб амбассадоров</span>
+            <button
+              className="text-button"
+              onClick={() => setModal({ type: "rules" })}
+            >
+              Правила участия
+            </button>
             <span>
               Всё получается, когда интересно <Sparkles size={13} />
             </span>
@@ -1220,11 +1265,11 @@ function App() {
                   ],
                   [
                     "Отправь ссылку",
-                    "До трёх видео в неделю на все миссии вместе.",
+                    `До ${config.weekly_limit} видео в неделю на все миссии вместе.`,
                   ],
                   [
                     "Забирай баллы",
-                    "За принятие — 50 или 100 баллов по сложности; через 14 дней — один бонус за просмотры.",
+                    "За принятие — награда из карточки миссии; через 14 дней после публикации — один бонус за просмотры.",
                   ],
                 ].map(([title, text], i) => (
                   <div key={title}>
@@ -1273,8 +1318,11 @@ function LoginCard({ open }: { open: () => void }) {
         <IconBox tone="purple">
           <Send />
         </IconBox>
-        <h3>Продолжим в Telegram?</h3>
-        <p>Там тебя ждут личный баланс, отправка роликов и подарки.</p>
+        <h3>Войди через бота</h3>
+        <p>
+          Нажми «Открыть в Telegram», затем кнопку «Открыть клуб» в меню бота.
+          Telegram выполнит вход — отдельный пароль не нужен.
+        </p>
       </div>
       <button onClick={open}>
         <Send size={17} />
@@ -1323,6 +1371,34 @@ function Product({
     user.points >= p.price &&
     user.accepted >= p.min_videos &&
     (!p.requires_top || user.top_at);
+  const conditions = [
+    {
+      ok: Boolean(user && user.points >= p.price),
+      text: user
+        ? `Баланс: ${format(user.points)} из ${format(p.price)} баллов`
+        : `Накопить ${format(p.price)} баллов`,
+    },
+    ...(p.min_videos > 0
+      ? [
+          {
+            ok: Boolean(user && user.accepted >= p.min_videos),
+            text: user
+              ? `Принято роликов: ${user.accepted} из ${p.min_videos}`
+              : `От ${p.min_videos} принятых роликов`,
+          },
+        ]
+      : []),
+    ...(p.requires_top
+      ? [{ ok: Boolean(user?.top_at), text: "Получить статус Топ-Амбассадор" }]
+      : []),
+    {
+      ok: p.stock > 0,
+      text:
+        p.stock > 0
+          ? `В наличии: ${p.stock}`
+          : "Подарок закончился. Ждём пополнение",
+    },
+  ];
   return (
     <article className="product-card">
       <div
@@ -1372,9 +1448,14 @@ function Product({
             {p.stock > 0 ? `Осталось: ${p.stock}` : "Ждём пополнение"}
           </span>
         </div>
-        {p.min_videos > 0 && (
-          <p className="small">Нужно минимум {p.min_videos} принятых ролика.</p>
-        )}
+        <ul className="gift-conditions">
+          {conditions.map((c) => (
+            <li key={c.text} className={c.ok ? "met" : ""}>
+              {c.ok ? <CheckCircle2 size={16} /> : <CircleDashed size={16} />}
+              <span>{c.text}</span>
+            </li>
+          ))}
+        </ul>
         <button
           className="wide"
           disabled={p.stock <= 0 || (!!user && !eligible)}
@@ -1388,7 +1469,7 @@ function Product({
               Нужен топ-статус
             </>
           ) : user && !eligible ? (
-            "Пока не выполнены условия"
+            "Выполни условия выше"
           ) : (
             "Обменять баллы"
           )}
@@ -1442,10 +1523,15 @@ function Submit({
         });
       }}
     >
-      <Badge>{mission.title}</Badge>
+      <p className="form-mission">{mission.title}</p>
+      <ol className="submit-checklist">
+        <li>Ролик уже опубликован в открытом профиле TikTok.</li>
+        <li>В описании есть #Фоксфорд, требования миссии выполнены.</li>
+        <li>Скопируй полную ссылку на ролик и укажи время публикации.</li>
+      </ol>
       <Field
         label="Ссылка на опубликованный ролик"
-        hint="Полная ссылка TikTok: tiktok.com/@автор/video/номер"
+        hint="Если ссылка начинается с vm.tiktok.com, открой её в браузере и скопируй полный адрес ролика."
       >
         <input
           type="url"
@@ -1471,6 +1557,10 @@ function Submit({
         checked={confirmed}
         onChange={setConfirmed}
       />
+      <p className="small muted">
+        После отправки ролик появится в кабинете со статусом «На проверке».
+        Баллы начислят после принятия; при отказе будет указана причина.
+      </p>
       <button className="wide" disabled={busy || !confirmed}>
         {busy ? "Отправляем…" : "Отправить на проверку"}
       </button>
@@ -1479,3 +1569,57 @@ function Submit({
 }
 
 createRoot(document.getElementById("root")!).render(<App />);
+
+function missionTeaser(m: Row) {
+  return m.description.split("\n")[0];
+}
+function StartGuide({
+  submitted,
+  limit,
+}: {
+  submitted: boolean;
+  limit: number;
+}) {
+  return (
+    <details className="start-guide" open={!submitted}>
+      <summary>
+        <span>
+          {submitted
+            ? "Напомнить правила участия"
+            : "Первый раз в клубе? Начни здесь"}
+        </span>
+        <ChevronDown size={20} />
+      </summary>
+      <ol>
+        <li>
+          <b>Выбери миссию</b>
+          <p>
+            Это задание на видео. В «Подробнее» — что снять, примеры и точная
+            награда.
+          </p>
+        </li>
+        <li>
+          <b>Опубликуй ролик</b>
+          <p>
+            TikTok, открытый профиль, #Фоксфорд. Затем отправь нам ссылку. До{" "}
+            {limit} видео в неделю.
+          </p>
+        </li>
+        <li>
+          <b>Получи баллы</b>
+          <p>
+            После принятия — первая награда. Через 14 дней после публикации —
+            один бонус за просмотры.
+          </p>
+        </li>
+        <li>
+          <b>Выбери подарок</b>
+          <p>
+            Накопи баллы и выполни условия в маркете. Оформленный обмен появится
+            в кабинете.
+          </p>
+        </li>
+      </ol>
+    </details>
+  );
+}

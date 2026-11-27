@@ -1,4 +1,12 @@
 export const tg = () => (window as any).Telegram?.WebApp;
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+  }
+}
 export async function api(
   path: string,
   data?: unknown,
@@ -17,7 +25,10 @@ export async function api(
   });
   const result = (await response.json()) as any;
   if (!response.ok)
-    throw new Error(result.error || "Не удалось выполнить запрос.");
+    throw new ApiError(
+      result.error || "Не удалось выполнить запрос.",
+      response.status,
+    );
   return result;
 }
 export const format = (n: number | string | null | undefined) =>
