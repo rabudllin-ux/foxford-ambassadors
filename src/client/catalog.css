@@ -1,0 +1,76 @@
+.market-catalog { margin-top: 22px; }
+.product-art.wildberries {
+  background: linear-gradient(115deg, #ae00ca, #9b00b7 48%, #7110a6);
+  color: #fff;
+}
+.market-footnote {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.market-footnote .text-button { margin-inline-start: .5em; font-size: inherit; }
+.gift-details { margin-bottom: 14px; }
+.gift-details summary {
+  cursor: pointer;
+  padding-block: 8px;
+  color: var(--purple);
+  font-weight: 700;
+}
+
+@media (max-width: 620px) {
+  .mission-grid, .product-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(8px, 2.5vw, 14px);
+  }
+  .mission-card, .product-card { min-width: 0; border-radius: 16px; }
+  .mission-card {
+    min-height: 0;
+    padding: clamp(11px, 3vw, 18px);
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+  .mission-card .card-top { margin-bottom: 12px; }
+  .mission-kind { padding: 3px 6px; font-size: 12px; }
+  .mission-card h3, .product-body h3 {
+    font-size: clamp(17px, 4.5vw, 23px);
+    line-height: 1.12;
+    margin-bottom: 12px;
+    overflow-wrap: anywhere;
+  }
+  .mission-card > p, .card-actions button:not(.secondary) { display: none; }
+  .mission-reward { display: block; }
+  .mission-reward strong { display: block; font-size: 19px; }
+  .mission-reward > span, .mission-reward small { font-size: 13px; line-height: 1.25; }
+  .card-actions { margin-top: 14px; }
+  .card-actions button.secondary {
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 3px;
+    font-size: 14px !important;
+  }
+  .product-art {
+    height: clamp(126px, 34vw, 175px);
+    padding: clamp(10px, 3.5vw, 18px);
+  }
+  .gift-brand { font-size: 22px; }
+  .gift-denomination { font-size: clamp(28px, 8vw, 44px); margin-top: 10px; }
+  .gift-denomination small { font-size: 20px; }
+  .gift-watermark { width: 66px; height: 66px; right: -6px; }
+  .product-lock { inset: 6px 6px auto auto; padding: 3px 6px; font-size: 11px; gap: 3px; z-index: 3; }
+  .earbuds-case { bottom: 0; transform: scale(.7) rotate(-8deg); }
+  .earbuds { top: 20%; transform: scale(.7) rotate(-8deg); }
+  .product-body {
+    padding: clamp(10px, 3vw, 16px);
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+  .product-body > p, .price-line > span, .gift-conditions li { font-size: 13px; line-height: 1.35; }
+  .price-line { flex-direction: column; align-items: start; gap: 2px; margin: auto 0 4px; }
+  .price-line strong { font-size: 19px; }
+  .price-line strong small { font-size: 13px; }
+  .gift-details { font-size: 14px; margin-bottom: 6px; }
+  .gift-details summary { min-height: 44px; align-content: center; }
+  .gift-conditions li { gap: 4px; margin: 6px 0; }
+  .gift-conditions svg { width: 13px; height: 13px; margin-top: 1px; }
+  .product-body button { min-height: 44px; margin: 0; padding: 8px 4px; font-size: 14px; }
+}

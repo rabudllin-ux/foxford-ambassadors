@@ -13,10 +13,7 @@ import {
   Sparkles,
   Gift,
   Play,
-  BookOpen,
-  Music2,
   MessageCircle,
-  Lightbulb,
   Send,
   Copy,
   ShieldCheck,
@@ -24,7 +21,6 @@ import {
   Users,
   Package,
   ClipboardCheck,
-  Clock3,
   LogOut,
   ExternalLink,
   RefreshCw,
@@ -42,12 +38,13 @@ import {
 } from "lucide-react";
 import { api, tg, format, date, ApiError } from "./api";
 import "./style.css";
+import "./catalog.css";
 import { Admin } from "./Admin";
 import { Wheel, type WheelPrize } from "./Wheel";
 import { rotationForWinner } from "./wheel-geometry";
+import { ProfileHelp } from "./ProfileHelp";
 
 type Row = Record<string, any>;
-const icons = [Music2, Film, Lightbulb, BookOpen, MessageCircle];
 const tabs = [
   { id: "profile", label: "Личный кабинет", short: "Кабинет", icon: UserRound },
   { id: "market", label: "Маркет", short: "Маркет", icon: ShoppingBag },
@@ -274,7 +271,7 @@ function App() {
     location.pathname.startsWith("/admin")
       ? "admin"
       : tabs.find((t) => location.pathname === "/app/" + t.id)?.id ||
-          "missions",
+          "profile",
   );
   const [pub, setPub] = useState<Row | null>(null),
     [personal, setPersonal] = useState<Row | null>(null);
@@ -289,6 +286,7 @@ function App() {
   const [missionFilter, setMissionFilter] = useState("all");
   const [wheelSnapshot, setWheelSnapshot] = useState<WheelPrize[] | null>(null);
   const spinLock = useRef(false);
+  const actionLock = useRef(false);
   const pendingSpinKey = useRef<string | null>(null);
   const user = personal?.user;
   async function refresh() {
@@ -347,7 +345,8 @@ function App() {
     return true;
   }
   async function action(fn: () => Promise<any>, success: string) {
-    if (busy) return;
+    if (actionLock.current) return;
+    actionLock.current = true;
     setBusy(true);
     setError("");
     try {
@@ -361,6 +360,7 @@ function App() {
         .querySelector(".modal")
         ?.scrollTo({ top: 0, behavior: "smooth" });
     } finally {
+      actionLock.current = false;
       setBusy(false);
     }
   }
@@ -424,10 +424,10 @@ function App() {
           <a
             className="brand"
             href="/"
-            aria-label="Фоксфорд — миссии"
+            aria-label="Фоксфорд — личный кабинет"
             onClick={(e) => {
               e.preventDefault();
-              navigate("missions");
+              navigate("profile");
             }}
           >
             <img
@@ -583,7 +583,6 @@ function App() {
                   )
                   .map((mission) => {
                     const i = missions.findIndex((m) => m.id === mission.id);
-                    const Icon = icons[i % icons.length];
                     return (
                       <article
                         className={"mission-card tone-" + (i % 5)}
@@ -623,7 +622,7 @@ function App() {
                           <button
                             onClick={() => {
                               if (requireUser())
-                                setModal({ type: "submit", mission });
+                                setModal({ type: "submit", mission, key: crypto.randomUUID() });
                             }}
                           >
                             <Plus size={17} />
@@ -678,16 +677,31 @@ function App() {
                 <>
                   <div className="profile-grid">
                     <section className="balance-card">
-                      <span>Доступно для обмена</span>
+                      <span>Твой баланс</span>
                       <h2>
                         {format(user.points)} <small>баллов</small>
                       </h2>
                       <button onClick={() => navigate("market")}>
                         Выбрать подарок <ShoppingBag size={18} />
                       </button>
-                      <Sparkles className="balance-spark" />
+                      <div className="balance-progress">
+                        <button onClick={() => navigate("top")}>
+                          <Crown size={17} />
+                          {user.top_at ? "Топ-Амбассадор · статус получен" : "До статуса Топ-Амбассадора"}
+                          <ChevronRight size={16} />
+                        </button>
+                        {[
+                          ["Принятые ролики", user.accepted, config.top_videos],
+                          ["Просмотры", user.views, config.top_views],
+                        ].map(([label, value, goal]) => (
+                          <label key={label}>
+                            <span>{label}<b>{format(value)} / {format(goal)}</b></span>
+                            <progress value={Math.min(value, goal)} max={goal} />
+                          </label>
+                        ))}
+                      </div>
                     </section>
-                    <section className="panel">
+                    <section className="panel profile-videos">
                       <h3>
                         Твои видео <Film size={19} />
                       </h3>
@@ -701,9 +715,7 @@ function App() {
                             <strong>
                               {s === "approved"
                                 ? user.accepted
-                                : personal.submissions.filter(
-                                    (v: Row) => v.status === s,
-                                  ).length}
+                                : personal.video_counts[s]}
                             </strong>
                             <span>{l}</span>
                           </div>
@@ -738,7 +750,7 @@ function App() {
                               {s.status === "approved" && (
                                 <small>
                                   {s.views === null
-                                    ? `Просмотры: после ${date(s.due_at)} МСК`
+                                    ? `Итоговая проверка с ${date(s.payout_due_at)} МСК`
                                     : `${format(s.views)} просмотров · бонус ${s.views_bonus} баллов`}
                                 </small>
                               )}
@@ -755,11 +767,11 @@ function App() {
                               >
                                 {status[s.status]}
                               </Badge>
-                              {s.status === "approved" && (
+                              {s.status === "approved" && (s.base_paid || s.views !== null) ? (
                                 <strong>
                                   +{s.base + (s.views_bonus || 0)}
                                 </strong>
-                              )}
+                              ) : null}
                             </div>
                           </div>
                         ))}
@@ -825,6 +837,8 @@ function App() {
                   </section>
                 </>
               )}
+              <ProfileHelp weeklyLimit={config.weekly_limit} topVideos={config.top_videos}
+                topViews={config.top_views} chat={config.support_chat_url} />
             </>
           )}
           {tab === "market" && (
@@ -832,7 +846,6 @@ function App() {
               <PageTitle
                 eyebrow="ТВОЙ КОНТЕНТ ПРИНОСИТ БОЛЬШЕ"
                 title="Маркет подарков"
-                text="Баллы списываются только после успешного оформления обмена. Условия и наличие указаны у каждого подарка."
               />
               <div className="market-balance">
                 <Sparkles size={22} />
@@ -845,63 +858,27 @@ function App() {
                   </button>
                 )}
               </div>
-              <div className="section-heading">
-                <div>
-                  <h2>Подарочные сертификаты</h2>
-                  <p>
-                    Проверь цену, нужное количество роликов и наличие в карточке
-                    подарка.
-                  </p>
-                </div>
-              </div>
-              <div className="product-grid">
-                {products
-                  .filter((p) => p.category === "certificate")
-                  .map((p) => (
+              <div className="product-grid market-catalog">
+                {products.map((p) => (
                     <Product
                       key={p.id}
                       product={p}
                       user={user}
                       redeem={() => {
                         if (requireUser())
-                          setModal({ type: "redeem", product: p });
+                          setModal({ type: "redeem", product: p, key: crypto.randomUUID() });
                       }}
                     />
                   ))}
               </div>
-              <div className="section-heading">
-                <div>
-                  <h2>
-                    <Crown size={27} />
-                    Больше возможностей
-                  </h2>
-                  <p>Техника доступна со статусом топ-амбассадора.</p>
-                </div>
-                <button className="text-button" onClick={() => navigate("top")}>
-                  Как получить статус <ChevronRight size={17} />
-                </button>
-              </div>
-              <div className="product-grid">
-                {products
-                  .filter((p) => p.category === "tech")
-                  .map((p) => (
-                    <Product
-                      key={p.id}
-                      product={p}
-                      user={user}
-                      redeem={() => {
-                        if (requireUser())
-                          setModal({ type: "redeem", product: p });
-                      }}
-                    />
-                  ))}
-              </div>
-              <div className="notice">
-                <Clock3 size={20} />
+              <div className="market-footnote">
                 <span>
                   Техника достаётся первому, кто оформит обмен при выполнении
                   всех условий. Статус не гарантирует наличие приза.
                 </span>
+                <button className="text-button" onClick={() => navigate("top")}>
+                  Как получить топ-статус <ChevronRight size={16} />
+                </button>
               </div>
             </>
           )}
@@ -1028,7 +1005,7 @@ function App() {
                   </button>
                   <p className="small muted">
                     {config.wheel_enabled
-                      ? "Выигрыш сразу поступает на баланс баллов. Размер секторов не отражает вероятность — точные шансы указаны ниже."
+                      ? "Выигрыш сразу поступает на общий баланс. Размер сектора не показывает вероятность выигрыша."
                       : "Сейчас вращения закрыты. Когда администратор запустит колесо, здесь появится доступная попытка."}
                   </p>
                 </section>
@@ -1044,9 +1021,8 @@ function App() {
                       <strong>{user ? format(user.free_spins) : "—"}</strong>
                     </div>
                     <p className="small muted">
-                      Бонусы тратятся только на вращения. Баллы — на подарки в
-                      маркете. Сначала используется бесплатное вращение, если
-                      оно есть.
+                      Сначала используется бесплатное вращение. Если попыток
+                      нет, стоимость вращения спишется с общего баланса.
                     </p>
                   </section>
                   <section className="panel">
@@ -1056,7 +1032,7 @@ function App() {
                     <h3>Как получить баллы</h3>
                     <p>
                       {config.referral_enabled
-                        ? `Пригласи друга. После его первого принятого ролика получишь ${config.referral_bonus} баллов на общий баланс.`
+                        ? `Пригласи друга. Когда завершится итоговая проверка его первого принятого ролика, получишь ${config.referral_bonus} баллов на общий баланс.`
                         : "Награды за приглашения пока отключены. Администратор сообщит об их запуске."}
                     </p>
                     <button
@@ -1079,23 +1055,10 @@ function App() {
                     {config.free_spins_per_video > 0 && (
                       <p className="small">
                         За каждый принятый ролик — {config.free_spins_per_video}{" "}
-                        бесплатных вращений.
+                          бесплатных вращений после итоговой проверки.
                       </p>
                     )}
                   </section>
-                  {config.wheel_enabled && (
-                    <section className="panel">
-                      <h3>Призы и шанс выигрыша</h3>
-                      {(wheelSnapshot || config.wheel_prizes).map(
-                        (p: WheelPrize, i: number) => (
-                          <div className="record compact" key={i}>
-                            <span>{p.points} баллов</span>
-                            <b>{p.weight / 100}%</b>
-                          </div>
-                        ),
-                      )}
-                    </section>
-                  )}
                 </div>
               </div>
             </>
@@ -1215,7 +1178,7 @@ function App() {
                 className="wide"
                 onClick={() => {
                   if (requireUser())
-                    setModal({ type: "submit", mission: modal.mission });
+                    setModal({ type: "submit", mission: modal.mission, key: crypto.randomUUID() });
                 }}
               >
                 <Plus size={18} />
@@ -1229,7 +1192,7 @@ function App() {
               busy={busy}
               submit={(data) =>
                 action(
-                  () => api("/submissions", data),
+                  () => api("/submissions", data, modal.key),
                   "Ролик отправлен на проверку",
                 )
               }
@@ -1251,7 +1214,7 @@ function App() {
                 disabled={busy}
                 onClick={() =>
                   action(
-                    () => api("/redeem", { product_id: modal.product.id }),
+                    () => api("/redeem", { product_id: modal.product.id, expected_price: modal.product.price }, modal.key),
                     "Подарок зарезервирован!",
                   )
                 }
@@ -1278,7 +1241,7 @@ function App() {
                   ],
                   [
                     "Забирай баллы",
-                    "За принятие — награда из карточки миссии; через 14 дней после публикации — один бонус за просмотры.",
+                    "После итоговой проверки начислим награду за ролик и один бонус за просмотры. Проверка — не раньше 14 дней со сдачи, просмотры — за первые 14 дней с публикации.",
                   ],
                 ].map(([title, text], i) => (
                   <div key={title}>
@@ -1310,13 +1273,13 @@ function PageTitle({
 }: {
   eyebrow: string;
   title: string;
-  text: string;
+  text?: string;
 }) {
   return (
     <div className="page-title">
       <div className="eyebrow muted">{eyebrow}</div>
       <h1>{title}</h1>
-      <p>{text}</p>
+      {text && <p>{text}</p>}
     </div>
   );
 }
@@ -1380,6 +1343,8 @@ function Product({
     user.points >= p.price &&
     user.accepted >= p.min_videos &&
     (!p.requires_top || user.top_at);
+  const certificateBrand =
+    p.id === "ozon" || p.id === "wildberries" ? p.id : undefined;
   const conditions = [
     {
       ok: Boolean(user && user.points >= p.price),
@@ -1415,9 +1380,7 @@ function Product({
           "product-art " +
           (p.category === "tech"
             ? "tech"
-            : p.id === "ozon"
-              ? "ozon"
-              : "other-product")
+            : certificateBrand || "other-product")
         }
       >
         {p.category === "tech" ? (
@@ -1431,7 +1394,7 @@ function Product({
         ) : (
           <>
             <span className="gift-brand">
-              {p.id === "ozon" ? "ozon" : "ПОДАРОК"}
+              {certificateBrand === "wildberries" ? "WB" : certificateBrand || "ПОДАРОК"}
             </span>
             <span className="gift-denomination">
               500 <small>₽</small>
@@ -1457,14 +1420,17 @@ function Product({
             {p.stock > 0 ? `Осталось: ${p.stock}` : "Ждём пополнение"}
           </span>
         </div>
-        <ul className="gift-conditions">
+        <details className="gift-details">
+          <summary>Условия обмена</summary>
+          <ul className="gift-conditions">
           {conditions.map((c) => (
             <li key={c.text} className={c.ok ? "met" : ""}>
               {c.ok ? <CheckCircle2 size={16} /> : <CircleDashed size={16} />}
               <span>{c.text}</span>
             </li>
           ))}
-        </ul>
+          </ul>
+        </details>
         <button
           className="wide"
           disabled={p.stock <= 0 || (!!user && !eligible)}
@@ -1478,7 +1444,7 @@ function Product({
               Нужен топ-статус
             </>
           ) : user && !eligible ? (
-            "Выполни условия выше"
+            "Пока недоступно"
           ) : (
             "Обменять баллы"
           )}
@@ -1552,7 +1518,7 @@ function Submit({
       </Field>
       <Field
         label="Дата и время публикации"
-        hint="Укажите время в часовом поясе вашего устройства. От него отсчитываются 14 дней."
+        hint="Укажи время в часовом поясе устройства. От публикации считаем 14 дней просмотров."
       >
         <input
           type="datetime-local"
@@ -1568,7 +1534,7 @@ function Submit({
       />
       <p className="small muted">
         После отправки ролик появится в кабинете со статусом «На проверке».
-        Баллы начислят после принятия; при отказе будет указана причина.
+        Всю награду начислим после итоговой проверки, не раньше 14 дней со сдачи. При отказе укажем причину.
       </p>
       <button className="wide" disabled={busy || !confirmed}>
         {busy ? "Отправляем…" : "Отправить на проверку"}
@@ -1617,8 +1583,8 @@ function StartGuide({
         <li>
           <b>Получи баллы</b>
           <p>
-            После принятия — первая награда. Через 14 дней после публикации —
-            один бонус за просмотры.
+            Не раньше чем через 14 дней со сдачи начислим всю награду за
+            принятый ролик. Просмотры считаем за первые 14 дней с публикации.
           </p>
         </li>
         <li>

@@ -73,7 +73,15 @@ assert.equal(
   409,
 );
 const member = await call("/me", undefined, 555000001);
-assert.equal(member.data.user.points >= 50, true);
+assert.equal((await call("/redeem", { product_id: "ozon" }, 555000001)).status, 400);
+assert.equal((await call("/redeem", { product_id: "ozon", expected_price: 1 }, 555000001)).status, 409);
+const acceptedVideo = member.data.submissions.find((s) => s.id === key);
+assert.equal(acceptedVideo.status, "approved");
+assert.equal(acceptedVideo.base_paid, 0);
+assert.equal(Date.parse(acceptedVideo.payout_due_at) - Date.parse(acceptedVideo.created_at), 14 * 86400_000);
+assert.equal((await call("/admin/views", {
+  id: key, views: 1000, sampled_at: new Date().toISOString(), evidence: "Локальная проверка",
+})).status, 409);
 const newMission = await call("/admin/missions", {
   title: "Local QA mission",
   description: "Local integration test only",

@@ -5,6 +5,7 @@ import {
   validatePrizes,
   selectPrize,
   randomSample,
+  supportChatUrl,
 } from "./domain";
 
 interface Env {
@@ -42,7 +43,7 @@ const rows = async (env: Env, sql: string, ...values: any[]): Promise<Row[]> =>
   (await statement(env, sql, ...values).all<Row>()).results;
 const settings = async (env: Env) => {
   const row = (await first(env, "SELECT * FROM settings WHERE id=1"))!;
-  return { ...JSON.parse(row.data), version: row.version };
+  return { support_chat_url: "", ...JSON.parse(row.data), version: row.version };
 };
 const fail = (message: string, status = 400): never => {
   throw new HttpError(status, message);
@@ -191,6 +192,10 @@ async function publicData(env: Env) {
 async function me(env: Env, user: Row) {
   return {
     user,
+    video_counts: await first(env,
+      "SELECT count(CASE WHEN status='pending' THEN 1 END) AS pending, count(CASE WHEN status='rejected' THEN 1 END) AS rejected FROM submissions WHERE user_id=?",
+      user.id,
+    ),
     submissions: await rows(
       env,
       "SELECT * FROM submissions WHERE user_id=? ORDER BY created_at DESC LIMIT 100",
@@ -239,20 +244,18 @@ async function api(request: Request, env: Env): Promise<Response> {
     const b = await body(request),
       id = keyFor(request),
       normalized = videoIdentity(textField(b.url, "Ссылка", 2000));
-    const existing = await first(
-      env,
-      "SELECT * FROM submissions WHERE id=?",
-      id,
-    );
-    if (existing) {
+    async function alreadySubmitted() {
+      const existing = await first(env, "SELECT * FROM submissions WHERE id=?", id);
+      if (!existing) return false;
       if (
         existing.user_id !== user.id ||
-        existing.video_key !== normalized.key ||
+        existing.video_key.replace(/^tiktok:0+/, "tiktok:") !== normalized.key ||
         existing.mission_id !== b.mission_id
       )
         fail("Ключ заявки уже использован.", 409);
-      return json({ id });
+      return true;
     }
+    if (await alreadySubmitted()) return json({ id });
     const mission = await first(
       env,
       "SELECT * FROM missions WHERE id=? AND active=1",
@@ -286,7 +289,9 @@ async function api(request: Request, env: Env): Promise<Response> {
       published.toISOString(),
       weekKey(published),
       new Date(published.getTime() + 14 * 86400_000).toISOString(),
-    ).run();
+    ).run().catch(async (error) => {
+      if (!(await alreadySubmitted())) throw error;
+    });
     return json({ id }, 201);
   }
   if (method === "POST" && path === "/api/redeem") {
@@ -299,7 +304,7 @@ async function api(request: Request, env: Env): Promise<Response> {
         "redeem",
         user.id,
         textField(b.product_id, "Подарок", 80),
-        {},
+          { expected_price: integer(b.expected_price, "Цена подарка", 0, 1000000000) },
       ),
     );
   }
@@ -345,7 +350,10 @@ async function api(request: Request, env: Env): Promise<Response> {
       ),
       submissions: await rows(
         env,
-        "SELECT s.*,u.name AS user_name FROM submissions s JOIN users u ON u.id=s.user_id ORDER BY s.created_at DESC LIMIT 200",
+        `SELECT s.*, u.name AS user_name FROM submissions s JOIN users u ON u.id=s.user_id
+         ORDER BY CASE WHEN s.status='pending' OR (s.status='approved' AND s.views IS NULL AND s.payout_due_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now')) THEN 0 ELSE 1 END,
+           CASE WHEN s.status='pending' THEN s.created_at WHEN s.status='approved' AND s.views IS NULL THEN s.payout_due_at END ASC,
+           s.created_at DESC LIMIT 200`,
       ),
       orders: await rows(
         env,
@@ -496,6 +504,15 @@ async function api(request: Request, env: Env): Promise<Response> {
     return json({ id });
   }
   if (method === "POST" && path === "/api/admin/settings") {
+    let chat: string | undefined;
+    if (b.support_chat_url !== undefined) {
+      const input = textField(b.support_chat_url, "Чат помощи", 300, 0);
+      try {
+        chat = supportChatUrl(input);
+      } catch (error) {
+        fail((error as Error).message);
+      }
+    }
     const config = {
       weekly_limit: integer(b.weekly_limit, "Лимит роликов", 1, 100),
       top_videos: integer(b.top_videos, "Ролики для статуса", 1, 10000),
@@ -512,11 +529,12 @@ async function api(request: Request, env: Env): Promise<Response> {
       referral_enabled: Boolean(b.referral_enabled),
       wheel_prizes: validatePrizes(b.wheel_prizes),
       notice: textField(b.notice || "", "Объявление", 1000, 0),
+      ...(chat !== undefined && { support_chat_url: chat }),
     };
     await env.DB.batch([
       statement(
         env,
-        "UPDATE settings SET data=?,version=version+1 WHERE id=1",
+        "UPDATE settings SET data=json_patch(data,?),version=version+1 WHERE id=1",
         JSON.stringify(config),
       ),
       statement(
@@ -797,13 +815,17 @@ export default {
         return json({ error: error.message }, error.status);
       const message = error instanceof Error ? error.message : "";
       const known: [string, string][] = [
+        ["MISSION_CHANGED", "Миссия изменилась. Откройте её ещё раз."],
+        ["BEFORE_MISSION_START", "Этот ролик опубликован до старта миссии. Выберите более новый ролик."],
         ["WEEKLY_LIMIT", "Недельный лимит роликов уже исчерпан."],
         ["video_key", "Этот ролик уже отправлен."],
         ["ALREADY_REVIEWED", "Заявка уже проверена. Обновите список."],
         [
           "VIEWS_NOT_DUE_OR_SETTLED",
-          "14 дней ещё не прошли или бонус уже начислен.",
+          "Расчёт доступен для принятого ролика через 14 дней после сдачи, один раз.",
         ],
+        ["VIEWS_EVIDENCE_WINDOW", "Снимок просмотров должен относиться к первым 14 дням после публикации."],
+        ["PRICE_CHANGED", "Цена подарка изменилась. Обновите каталог и подтвердите новую цену."],
         [
           "REDEEM_UNAVAILABLE",
           "Обмен недоступен: проверьте баланс, условия и наличие подарка.",

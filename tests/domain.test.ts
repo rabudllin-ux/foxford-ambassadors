@@ -6,9 +6,20 @@ import {
   videoIdentity,
   validatePrizes,
   selectPrize,
+  supportChatUrl,
 } from "../src/server/domain.ts";
 import { verifyTelegram } from "../src/server/auth.ts";
 import { createHmac } from "node:crypto";
+
+test("support chat accepts Telegram usernames and invites only", () => {
+  assert.equal(supportChatUrl("  "), "");
+  assert.equal(supportChatUrl(" @Club_Help "), "https://t.me/Club_Help");
+  assert.equal(supportChatUrl("t.me/+AbC-123"), "https://t.me/+AbC-123");
+  assert.equal(supportChatUrl("https://t.me/joinchat/AbC_123/"), "https://t.me/joinchat/AbC_123");
+  for (const link of ["javascript:alert(1)", "https://t.me@bad.test/help", "https://t.me.example/help", "https://t.me/share/url?url=abc"]) {
+    assert.throws(() => supportChatUrl(link));
+  }
+});
 
 test("exact view bonus boundaries for simple and complex missions", () => {
   const boundaries = [499, 500, 1999, 2000, 4999, 5000];
@@ -31,6 +42,7 @@ test("normalizes aliases to one video ID and rejects unsafe or short URLs", () =
     videoIdentity("https://www.tiktok.com/@one/video/123456789?share=1").key,
     videoIdentity("https://m.tiktok.com/@two/video/123456789/").key,
   );
+  assert.equal(videoIdentity("https://www.tiktok.com/@one/video/00123").key, "tiktok:123");
   for (const url of [
     "http://tiktok.com/@x/video/1",
     "https://evil.tiktok.com/@x/video/1",

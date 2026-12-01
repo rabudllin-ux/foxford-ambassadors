@@ -2,36 +2,23 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
-function database(unified = true) {
+function migrate(db: DatabaseSync, filename: string) {
+  db.exec(readFileSync(new URL("../migrations/" + filename, import.meta.url), "utf8"));
+}
+function database(version = 7) {
   const db = new DatabaseSync(":memory:");
-  db.exec(
-    readFileSync(
-      new URL("../migrations/0001_initial.sql", import.meta.url),
-      "utf8",
-    ),
-  );
-  db.exec(
-    readFileSync(
-      new URL("../migrations/0002_missions.sql", import.meta.url),
-      "utf8",
-    ),
-  );
-  db.exec(
-    readFileSync(
-      new URL("../migrations/0003_inventory_version.sql", import.meta.url),
-      "utf8",
-    ),
-  );
+  for (const name of ["0001_initial.sql", "0002_missions.sql", "0003_inventory_version.sql", "0004_unified_balance.sql"])
+    migrate(db, name);
+  if (version >= 5) {
+    db.exec(`CREATE TABLE d1_migrations(name TEXT,applied_at TEXT);
+      INSERT INTO d1_migrations VALUES ('0002_missions.sql','2019-01-01 00:00:00');`);
+    migrate(db, "0005_mission_start.sql");
+  }
+  if (version >= 6) migrate(db, "0006_delayed_video_rewards.sql");
+  if (version >= 7) migrate(db, "0007_confirm_exchange_price.sql");
   db.exec(
     "INSERT INTO users(id,name) VALUES('admin','Owner'),('one','One'),('two','Two');",
   );
-  if (unified)
-    db.exec(
-      readFileSync(
-        new URL("../migrations/0004_unified_balance.sql", import.meta.url),
-        "utf8",
-      ),
-    );
   return db;
 }
 function op(
@@ -41,12 +28,13 @@ function op(
   target: string,
   ref: string,
   data = {},
+  time = new Date().toISOString(),
 ) {
   return db
     .prepare(
-      "INSERT INTO operations(id,kind,actor,target,ref,data) VALUES(?,?,?,?,?,?)",
+      "INSERT INTO operations(id,kind,actor,target,ref,data,created_at) VALUES(?,?,?,?,?,?,?)",
     )
-    .run(id, kind, "admin", target, ref, JSON.stringify(data));
+    .run(id, kind, "admin", target, ref, JSON.stringify(data), time);
 }
 function submission(
   db: DatabaseSync,
@@ -55,11 +43,36 @@ function submission(
   week = "2026-11-23",
 ) {
   db.prepare(
-    "INSERT INTO submissions(id,user_id,mission_id,mission_title,mission_version,base,bonus1,bonus2,bonus3,video_key,url,published_at,week,due_at) VALUES(?,?,'trend','Original title',1,50,50,75,100,?,'https://www.tiktok.com/@x/video/1','2020-01-01T00:00:00Z',?,'2020-01-15T00:00:00Z')",
+    "INSERT INTO submissions(id,user_id,mission_id,mission_title,mission_version,base,bonus1,bonus2,bonus3,video_key,url,published_at,week,due_at,created_at) VALUES(?,?,'trend','Original title',1,50,50,75,100,?,'https://www.tiktok.com/@x/video/1','2020-01-01T00:00:00Z',?,'2020-01-15T00:00:00Z','2020-01-07T10:12:40.123Z')",
   ).run(id, user, id, week);
 }
 const one = (db: DatabaseSync, sql: string) =>
   db.prepare(sql).get() as Record<string, any>;
+test("mission starts and legacy duplicate links are enforced for new submissions", () => {
+  const db = database(4);
+  submission(db, "legacy");
+  db.exec(`UPDATE submissions SET video_key='tiktok:00123' WHERE id='legacy';
+    CREATE TABLE d1_migrations(name TEXT, applied_at TEXT);
+    INSERT INTO d1_migrations VALUES('0002_missions.sql','2026-11-27 12:00:00');`);
+  db.exec(readFileSync(new URL("../migrations/0005_mission_start.sql", import.meta.url), "utf8"));
+  assert.equal(one(db, "SELECT status FROM submissions WHERE id='legacy'").status, "pending");
+  assert.equal(one(db, "SELECT started_at FROM missions WHERE id='trend'").started_at, "2026-11-27T12:00:00.000Z");
+  const submit = db.prepare(`INSERT INTO submissions(id,user_id,mission_id,mission_title,mission_version,base,bonus1,bonus2,bonus3,video_key,url,published_at,week,due_at)
+    VALUES('new','one','trend','Trend',1,50,50,75,100,?,'url',?,'2026-11-23','2026-12-10T00:00:00Z')`);
+  assert.throws(() => submit.run("tiktok:99","2026-11-27T11:59:59Z"), /BEFORE_MISSION_START/);
+  assert.throws(() => submit.run("tiktok:123","2026-11-28T00:00:00Z"), /video_key/);
+  submit.run("tiktok:99","2026-11-27T12:00:00Z");
+  db.exec("UPDATE missions SET active=0 WHERE id='trend'");
+  assert.throws(() => submit.run("tiktok:88","2026-11-28T00:00:00Z"), /MISSION_CHANGED/);
+
+  db.exec("INSERT INTO missions(id,title,description,difficulty,base,bonus1,bonus2,bonus3,active) VALUES('draft','x','x','simple',0,0,0,0,0)");
+  assert.equal(one(db, "SELECT started_at FROM missions WHERE id='draft'").started_at, null);
+  db.exec("UPDATE missions SET active=1 WHERE id='draft'");
+  const start = one(db, "SELECT started_at FROM missions WHERE id='draft'").started_at;
+  assert.ok(Number.isFinite(Date.parse(start)));
+  db.exec("UPDATE missions SET active=0 WHERE id='draft'; UPDATE missions SET active=1 WHERE id='draft'");
+  assert.equal(one(db, "SELECT started_at FROM missions WHERE id='draft'").started_at, start);
+});
 test("fourth submission fails atomically; duplicated video cannot earn twice", () => {
   const db = database();
   for (let i = 0; i < 3; i++) submission(db, "s" + i);
@@ -77,16 +90,20 @@ test("approval and view bonus are once only, reward snapshot survives mission ed
     referral_enabled: 0,
     referral_bonus: 50,
   });
-  assert.equal(one(db, "SELECT points FROM users WHERE id='one'").points, 50);
+  assert.equal(one(db, "SELECT points FROM users WHERE id='one'").points, 0);
   assert.throws(
     () => op(db, "a2", "approve", "one", "s1", { free_spins: 1 }),
     /ALREADY_REVIEWED/,
   );
-  op(db, "v1", "views", "one", "s1", {
+  const snapshot = {
     views: 2000,
     evidence: "snapshot",
     sampled_at: "2020-01-15T00:00:00Z",
-  });
+  };
+  assert.throws(() => op(db,"early","views","one","s1",snapshot,"2020-01-21T10:12:40.122Z"), /VIEWS_NOT_DUE/);
+  assert.throws(() => op(db,"late-sample","views","one","s1",{...snapshot,sampled_at:"2020-01-16T12:00:00Z"}), /VIEWS_EVIDENCE_WINDOW/);
+  assert.equal(one(db, "SELECT count(*) AS n FROM ledger").n, 0);
+  op(db, "v1", "views", "one", "s1", snapshot, "2020-01-21T10:12:40.123Z");
   assert.equal(one(db, "SELECT points FROM users WHERE id='one'").points, 125);
   assert.throws(
     () => op(db, "v2", "views", "one", "s1", { views: 5000 }),
@@ -98,6 +115,40 @@ test("approval and view bonus are once only, reward snapshot survives mission ed
   );
   db.close();
 });
+test("switching payout timing preserves prior base, view, referral and spin awards", () => {
+  const db = database(5);
+  db.exec("UPDATE users SET inviter='two' WHERE id='one'");
+  for (const id of ["partial", "finished", "pending"]) submission(db, id);
+  const rewards = { free_spins: 2, referral_bonus: 50, referral_enabled: 1 };
+  const evidence = { views: 2000, evidence: "snapshot", sampled_at: "2020-01-15T00:00:00Z" };
+  op(db, "a1", "approve", "one", "partial", rewards);
+  op(db, "a2", "approve", "one", "finished", rewards);
+  op(db, "v2", "views", "one", "finished", evidence);
+  migrate(db, "0006_delayed_video_rewards.sql");
+  assert.equal(one(db, "SELECT sum(base_paid) AS paid FROM submissions").paid, 2);
+  assert.equal(one(db, "SELECT points FROM users WHERE id='one'").points, 175);
+  assert.throws(() => op(db, "duplicate", "views", "one", "finished", evidence), /VIEWS_NOT_DUE_OR_SETTLED/);
+  op(db, "v1", "views", "one", "partial", evidence);
+  assert.match(one(db, "SELECT text FROM notifications ORDER BY id DESC LIMIT 1").text, /Начислено баллов: 75/);
+  op(db, "a3", "approve", "one", "pending", rewards);
+  assert.equal(one(db, "SELECT points FROM users WHERE id='one'").points, 250);
+  op(db, "v3", "views", "one", "pending", evidence);
+  assert.equal(one(db, "SELECT points FROM users WHERE id='one'").points, 375);
+  assert.equal(one(db, "SELECT free_spins FROM users WHERE id='one'").free_spins, 6);
+  assert.equal(one(db, "SELECT points FROM users WHERE id='two'").points, 50);
+  db.close();
+});
+test("changed gift price cannot charge more than confirmed", () => {
+  const db = database();
+  db.exec("UPDATE users SET points=3000,accepted=10,views=10000; UPDATE products SET stock=1 WHERE id='airpods'");
+  assert.throws(() => op(db,"stale","redeem","one","airpods",{expected_price:2000}), /PRICE_CHANGED/);
+  assert.equal(one(db,"SELECT points FROM users WHERE id='one'").points,3000);
+  assert.equal(one(db,"SELECT stock FROM products WHERE id='airpods'").stock,1);
+  op(db,"confirmed","redeem","one","airpods",{expected_price:2500});
+  assert.equal(one(db,"SELECT points FROM users WHERE id='one'").points,500);
+  db.close();
+});
+
 test("last prize can only be redeemed once; rejected redemption leaves balance intact", () => {
   const db = database();
   db.exec(
@@ -204,6 +255,14 @@ test("referrals, paid spins and wins use the same points balance", () => {
     referral_enabled: 1,
     referral_bonus: 50,
   });
+  assert.equal(one(db, "SELECT points FROM users WHERE id='two'").points, 0);
+  assert.equal(one(db, "SELECT free_spins FROM users WHERE id='one'").free_spins, 0);
+  const evidence = { views: 0, evidence: "snapshot", sampled_at: "2020-01-15T00:00:00Z" };
+  op(db, "v2", "views", "one", "s2", evidence);
+  assert.equal(one(db, "SELECT points FROM users WHERE id='two'").points, 0);
+  assert.match(one(db,"SELECT text FROM notifications ORDER BY id DESC LIMIT 1").text, /на проверке: 1/);
+  op(db, "v1", "views", "one", "s1", evidence);
+  assert.match(one(db,"SELECT text FROM notifications ORDER BY id DESC LIMIT 1").text, /на проверке: 0/);
   assert.equal(one(db, "SELECT points FROM users WHERE id='two'").points, 50);
   op(db, "spin1", "spin", "two", "wheel", {
     points: 300,

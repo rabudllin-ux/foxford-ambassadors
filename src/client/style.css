@@ -2462,6 +2462,43 @@ hr {
 .wheel-center img { width: 66%; }
 .wheel-layout .wheel-panel { background: #f6f4fa; border-color: transparent; }
 .market-balance > svg { flex-shrink: 0; }
+.profile-grid .profile-videos { align-self: start; padding: 18px 20px; }
+.profile-videos h3 { font-size: 19px; margin-bottom: 6px; }
+.profile-videos .video-counts { margin-top: 12px; }
+.profile-videos .video-counts strong { font-size: 24px; line-height: 1.2; }
+.profile-videos .video-counts span { font-size: 14px; }
+.balance-progress { margin-top: 20px; padding-top: 14px; border-top: 1px solid #ffffff60; }
+.balance-progress button {
+  min-height: 36px; padding: 0; text-align: left;
+  background: transparent; color: white;
+}
+.balance-progress button:hover { text-decoration: underline; }
+.balance-progress label { display: block; margin-top: 8px; }
+.balance-progress label > span {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 6px; font-size: 14px;
+}
+.balance-progress progress {
+  display: block; width: 100%; height: 6px; margin: 3px 0 0;
+  background: #ffffff50;
+}
+.balance-progress progress::-webkit-progress-bar { background: #ffffff50; }
+.balance-progress progress::-webkit-progress-value { background: #c5f238; }
+.balance-progress progress::-moz-progress-bar { background: #c5f238; }
+.profile-help h2 { font-size: clamp(22px, 3vw, 30px); }
+.profile-help details { border-bottom: 1px solid var(--line); }
+.profile-help summary {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; padding-block: 13px; cursor: pointer; font-weight: 700; list-style: none;
+}
+.profile-help summary::-webkit-details-marker { display: none; }
+.profile-help summary svg { flex-shrink: 0; }
+.profile-help details[open] svg { transform: rotate(180deg); }
+.profile-help details p { max-width: 75ch; margin: 0 0 15px; }
+.help-contact, .help-pending { margin-top: 20px; display: inline-flex; align-items: center; gap: 8px; }
+.help-contact { padding: 12px 22px; border-radius: 48px; color: white; background: var(--purple); font-weight: 700; }
+.help-pending { flex-wrap: wrap; }
+.help-pending small { color: var(--muted); }
 .panel-heading h3, .product-body h3 { text-wrap: balance; }
 
 @media (max-width: 760px) {

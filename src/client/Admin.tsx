@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Plus,
   X,
@@ -107,6 +107,7 @@ export function Admin({
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const [config, setConfig] = useState<Row | null>(null);
+  const saveLock = useRef(false);
   const set = (name: string, value: any) =>
     setForm((old) => ({ ...old, [name]: value }));
   async function load() {
@@ -119,15 +120,16 @@ export function Admin({
   }, []);
   function edit(type: string, row: Row = {}) {
     setError("");
-    setModal({ type });
+    setModal({ type, key: crypto.randomUUID() });
     setForm({ ...row });
   }
   async function save(path: string, payload: Row) {
-    if (busy) return;
+    if (saveLock.current) return;
+    saveLock.current = true;
     setBusy(true);
     setError("");
     try {
-      await api("/admin/" + path, payload);
+      await api("/admin/" + path, payload, modal?.key);
       await load();
       await refreshPublic();
       setModal(null);
@@ -136,6 +138,7 @@ export function Admin({
       setError((e as Error).message);
       onError((e as Error).message);
     } finally {
+      saveLock.current = false;
       setBusy(false);
     }
   }
@@ -159,7 +162,7 @@ export function Admin({
       (filter === "views"
         ? s.status === "approved" &&
           s.views === null &&
-          new Date(s.due_at).getTime() <= Date.now()
+          new Date(s.payout_due_at).getTime() <= Date.now()
         : s.status === filter),
   );
   return (
@@ -249,8 +252,8 @@ export function Admin({
                   Открыть ролик <ExternalLink size={13} />
                 </a>
                 <small>
-                  Опубликован: {date(s.published_at)} МСК · просмотры:{" "}
-                  {date(s.due_at)} МСК
+                  Опубликован: {date(s.published_at)} МСК · просмотры по {date(s.due_at)} МСК
+                  <br />Итоговая проверка с {date(s.payout_due_at)} МСК
                 </small>
                 <small>
                   Награда: {s.base} баллов · статус:{" "}
@@ -278,6 +281,8 @@ export function Admin({
                           action: "approve",
                           title: s.mission_title,
                           base: s.base,
+                          url: s.url,
+                          published_at: s.published_at,
                         })
                       }
                     >
@@ -302,7 +307,7 @@ export function Admin({
                 {s.status === "approved" && s.views === null && (
                   <button
                     className="secondary"
-                    disabled={new Date(s.due_at).getTime() > Date.now()}
+                    disabled={new Date(s.payout_due_at).getTime() > Date.now()}
                     onClick={() =>
                       edit("views", {
                         id: s.id,
@@ -676,6 +681,19 @@ export function Admin({
               max={1e9}
             />
           </div>
+          <F label="Telegram-чат для вопросов из FAQ">
+            <input
+              type="text"
+              inputMode="url"
+              maxLength={300}
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder="@имя_чата или https://t.me/+…"
+              value={config.support_chat_url || ""}
+              onChange={(e) => setConfigField("support_chat_url", e.target.value)}
+            />
+            <small className="muted">Укажите публичный чат или приглашение в закрытую группу. Пустое поле отключает кнопку «Задать вопрос».</small>
+          </F>
           <F label="Объявление для всех участников">
             <textarea
               maxLength={1000}
@@ -1015,10 +1033,16 @@ export function Admin({
               {modal.type === "review" && (
                 <>
                   <h3>{form.title}</h3>
+                  {form.action === "approve" && (
+                    <p>
+                      <a href={form.url} target="_blank" rel="noreferrer">Открыть ролик в TikTok</a>
+                      <br />Перед принятием сверьте дату публикации с заявкой: {date(form.published_at)} МСК.
+                    </p>
+                  )}
                   {form.action === "approve" ? (
                     <p>
-                      За принятие будет начислено {form.base} баллов по
-                      условиям, сохранённым при отправке.
+                      Отметим ролик принятым. Базовые {form.base} баллов и бонус
+                      за просмотры начислим при итоговой проверке, не раньше 14 дней со сдачи.
                     </p>
                   ) : (
                     <F label="Причина отказа">

@@ -1,3 +1,13 @@
+export function supportChatUrl(raw: string): string {
+  const value = raw.trim();
+  if (!value) return "";
+  const username = value.match(/^@([a-zA-Z][a-zA-Z0-9_]{0,31})$/);
+  if (username) return `https://t.me/${username[1]}`;
+  const link = value.match(/^(?:https:\/\/)?t\.me\/([a-zA-Z][a-zA-Z0-9_]{0,31}|\+[a-zA-Z0-9_-]+|joinchat\/[a-zA-Z0-9_-]+)\/?$/i);
+  if (!link) throw new Error("Укажите @имя чата или ссылку-приглашение t.me.");
+  return `https://t.me/${link[1]}`;
+}
+
 export function weekKey(date: Date): string {
   const moscow = new Date(date.getTime() + 3 * 3600_000);
   const day = (moscow.getUTCDay() + 6) % 7;
@@ -22,10 +32,11 @@ export function videoIdentity(input: string): { key: string; url: string } {
       "Вставьте полную ссылку TikTok вида tiktok.com/@автор/video/номер. Короткую ссылку сначала откройте в браузере.",
     );
   const match = url.pathname.match(/^\/@([\w.]+)\/video\/(\d+)\/?$/);
-  if (!match) throw new Error("Нужна полная ссылка на отдельный ролик TikTok.");
+  const number = match?.[2].replace(/^0+/, "");
+  if (!match || !number) throw new Error("Нужна полная ссылка на отдельный ролик TikTok.");
   return {
-    key: "tiktok:" + match[2],
-    url: `https://www.tiktok.com/@${match[1]}/video/${match[2]}`,
+    key: "tiktok:" + number,
+    url: `https://www.tiktok.com/@${match[1]}/video/${number}`,
   };
 }
 export function validatePrizes(
