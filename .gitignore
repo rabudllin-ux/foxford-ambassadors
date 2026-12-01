@@ -10,3 +10,9 @@ dist/
 *.log
 .bot.local.json
 .qa/
+backups/
+handoff/
+*.sqlite
+*.sqlite3
+*.db
+wrangler.restore.jsonc

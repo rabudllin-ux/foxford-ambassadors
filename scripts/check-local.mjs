@@ -2,6 +2,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 const base = "http://127.0.0.1:8787";
+const memberId = Date.now();
 function auth(id) {
   const params = new URLSearchParams({
     auth_date: String(Math.floor(Date.now() / 1000)),
@@ -31,7 +32,7 @@ async function call(path, data, id = 7514879614, key = randomUUID()) {
 }
 const anon = await fetch(base + "/api/admin/overview");
 assert.equal(anon.status, 401);
-assert.equal((await call("/admin/overview", undefined, 555000001)).status, 403);
+assert.equal((await call("/admin/overview", undefined, memberId)).status, 403);
 const overview = await call("/admin/overview");
 assert.equal(overview.status, 200);
 assert.equal(overview.data.all_missions.length >= 5, true);
@@ -42,10 +43,10 @@ const submitted = await call(
   {
     mission_id: "trend",
     url: `https://www.tiktok.com/@qa/video/${stamp}`,
-    published_at: new Date(Date.now() - 3600000).toISOString(),
+    published_at: new Date().toISOString(),
     confirmed: true,
   },
-  555000001,
+  memberId,
   key,
 );
 assert.equal(submitted.status, 201, JSON.stringify(submitted.data));
@@ -72,9 +73,9 @@ assert.equal(
   (await call("/admin/review", { id: key, action: "approve" })).status,
   409,
 );
-const member = await call("/me", undefined, 555000001);
-assert.equal((await call("/redeem", { product_id: "ozon" }, 555000001)).status, 400);
-assert.equal((await call("/redeem", { product_id: "ozon", expected_price: 1 }, 555000001)).status, 409);
+const member = await call("/me", undefined, memberId);
+assert.equal((await call("/redeem", { product_id: "ozon" }, memberId)).status, 400);
+assert.equal((await call("/redeem", { product_id: "ozon", expected_price: 1 }, memberId)).status, 409);
 const acceptedVideo = member.data.submissions.find((s) => s.id === key);
 assert.equal(acceptedVideo.status, "approved");
 assert.equal(acceptedVideo.base_paid, 0);

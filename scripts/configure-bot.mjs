@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { readConfig } from "./read-config.mjs";
 const root = new URL("../", import.meta.url);
 try {
   const input = JSON.parse(
@@ -15,6 +16,11 @@ try {
     );
   if (!/^\d+$/.test(input.owner_telegram_id || ""))
     throw new Error("Укажите числовой ID владельца.");
+  const url = new URL(input.app_url);
+  if (url.protocol !== "https:" || url.username || url.password)
+    throw new Error("Укажите публичный HTTPS-адрес Mini App в app_url.");
+  const configURL = new URL("wrangler.jsonc", root);
+  const config = readConfig(configURL);
   let info;
   try {
     info = await (
@@ -32,8 +38,6 @@ try {
     throw new Error(
       "Токен относится к другому боту. Исправьте username в .bot.local.json.",
     );
-  const configURL = new URL("wrangler.jsonc", root);
-  const config = JSON.parse(readFileSync(configURL, "utf8"));
   config.vars.BOT_USERNAME = info.result.username;
   config.vars.OWNER_TELEGRAM_ID = input.owner_telegram_id;
   writeFileSync(configURL, JSON.stringify(config, null, 2) + "\n");
