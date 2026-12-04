@@ -35,7 +35,7 @@ export const Wheel = forwardRef<WheelMotion, {
       try { tg()?.HapticFeedback?.impactOccurred("light"); } catch { /* Optional on older Telegram clients. */ }
     }
     lastSector.current = Math.floor(sector);
-  }, () => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  });
   useImperativeHandle(ref, () => motion.current!, []);
   useEffect(() => () => motion.current?.stop(), []);
   useEffect(() => {

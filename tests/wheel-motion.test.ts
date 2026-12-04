@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createWheelMotion, spinProgress } from "../src/client/wheel-motion.ts";
+import { createWheelMotion, spinProgress, SPIN_DURATION_MS } from "../src/client/wheel-motion.ts";
 import { requestKey } from "../src/client/api.ts";
 
-function fixture(reduced = false) {
+function fixture() {
   let now = 0, id = 0;
   const queue = new Map<number, (time: number) => void>();
   const angles: number[] = [];
-  const motion = createWheelMotion(angle => angles.push(angle), () => reduced, {
+  const motion = createWheelMotion(angle => angles.push(angle), {
     now: () => now,
     request: callback => { queue.set(++id, callback); return id; },
     cancel: key => { queue.delete(key); },
@@ -25,8 +25,8 @@ function fixture(reduced = false) {
 }
 
 test("wheel starts before the API response, stops on the server winner and supports repeated spins", async () => {
-  for (const reduced of [false, true]) {
-    const f = fixture(reduced);
+  const f = fixture();
+  for (let repeat = 0; repeat < 2; repeat++) {
     for (let count = 2; count <= 12; count++) {
       f.motion.start();
       const previous = f.angles.at(-1) || 0;
@@ -37,15 +37,29 @@ test("wheel starts before the API response, stops on the server winner and suppo
       f.advance(200);
       await Promise.resolve();
       assert.equal(completed, false);
-      f.advance(reduced ? 600 : 4800);
+      f.advance(SPIN_DURATION_MS - 201);
+      await Promise.resolve();
+      assert.equal(completed, false, "the prize remains hidden until the entire spin finishes");
+      f.advance(1);
       await landed;
       const angle = f.angles.at(-1)!;
       assert.equal(Math.floor((((-angle % 360) + 360) % 360) / (360 / count)), count - 1);
       assert.equal(f.queue.size, 0);
-      if (reduced) assert.ok(angle - previous < 380, "gentle mode avoids multiple revolutions");
-      else assert.ok(angle - previous > 1800);
+      assert.ok(angle - previous > 2160, "every spin completes at least six turns");
     }
     assert.ok(f.angles.every((angle, i) => i === 0 || angle >= f.angles[i - 1] - 1e-8));
+  }
+});
+
+test("the final sectors slow down progressively instead of an abrupt stop", () => {
+  for (const slope of [0, .5, 1, 2]) {
+    let previousStep = Infinity;
+    for (let i = 3; i <= 20; i++) {
+      const step = spinProgress(i / 20, slope) - spinProgress((i - 1) / 20, slope);
+      if (i > 4) assert.ok(step < previousStep);
+      previousStep = step;
+    }
+    assert.ok(1 - spinProgress(.85, slope) < .002);
   }
 });
 
