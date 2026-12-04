@@ -36,12 +36,12 @@ import {
   LoaderCircle,
   Star,
 } from "lucide-react";
-import { api, tg, format, date, ApiError } from "./api";
+import { api, tg, format, date, ApiError, requestKey } from "./api";
 import "./style.css";
 import "./catalog.css";
 import { Admin } from "./Admin";
 import { Wheel, type WheelPrize } from "./Wheel";
-import { rotationForWinner } from "./wheel-geometry";
+import type { WheelMotion } from "./wheel-motion";
 import { ProfileHelp } from "./ProfileHelp";
 
 type Row = Record<string, any>;
@@ -52,7 +52,7 @@ const tabs = [
   { id: "top", label: "Топ-Амбассадор", short: "Топ", icon: Crown },
   {
     id: "wheel",
-    label: "Колесо фоксиков",
+    label: "Колесо баллов",
     short: "Колесо",
     icon: CircleDashed,
   },
@@ -281,11 +281,12 @@ function App() {
   const [busy, setBusy] = useState(false),
     [modal, setModal] = useState<Row | null>(null);
   const [spinning, setSpinning] = useState(false),
-    [rotation, setRotation] = useState(0),
+    [winningIndex, setWinningIndex] = useState<number | null>(null),
     [win, setWin] = useState<number | null>(null);
   const [missionFilter, setMissionFilter] = useState("all");
   const [wheelSnapshot, setWheelSnapshot] = useState<WheelPrize[] | null>(null);
   const spinLock = useRef(false);
+  const wheel = useRef<WheelMotion>(null);
   const actionLock = useRef(false);
   const pendingSpinKey = useRef<string | null>(null);
   const user = personal?.user;
@@ -370,24 +371,31 @@ function App() {
     setSpinning(true);
     setError("");
     setWin(null);
-    pendingSpinKey.current ||= crypto.randomUUID();
+    setWinningIndex(null);
+    const motion = wheel.current;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 15000);
     try {
-      const result = await api("/spin", {}, pendingSpinKey.current);
+      pendingSpinKey.current ||= requestKey();
+      motion?.start();
+      const result = await api("/spin", {}, pendingSpinKey.current, controller.signal);
+      window.clearTimeout(timeout);
       pendingSpinKey.current = null;
       setWheelSnapshot(result.prizes);
-      setRotation((old) =>
-        rotationForWinner(old, result.index, result.prizes.length),
-      );
-      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches)
-        await new Promise((resolve) => setTimeout(resolve, 4350));
+      await motion?.finish(result.index, result.prizes.length);
+      setWinningIndex(result.index);
       setWin(result.points);
-      tg()?.HapticFeedback?.notificationOccurred("success");
+      try { tg()?.HapticFeedback?.notificationOccurred("success"); } catch { /* Optional device feedback. */ }
       await refresh();
     } catch (e) {
       if (e instanceof ApiError && e.status < 500)
         pendingSpinKey.current = null;
-      setError((e as Error).message);
+      setError(controller.signal.aborted
+        ? "Не получили ответ. Нажми ещё раз — повторно баллы не спишутся."
+        : (e as Error).message);
     } finally {
+      window.clearTimeout(timeout);
+      motion?.stop();
       spinLock.current = false;
       setSpinning(false);
     }
@@ -943,12 +951,11 @@ function App() {
               </div>
             </>
           )}
-          {tab === "wheel" && (
-            <>
+          <div hidden={tab !== "wheel"}>
               <PageTitle
                 eyebrow="ПРИГЛАШАЙ. СОЗДАВАЙ. ПРОБУЙ."
-                title="Колесо фоксиков"
-                text="Вращение и подарки оплачиваются с одного баланса. Выигрыш поступает на этот же баланс."
+                title="Колесо баллов"
+                text="Крути колесо за баллы, заработанные на видео. Выигрыш пополнит тот же баланс."
               />
               <div className="wheel-layout">
                 <section className="panel wheel-panel">
@@ -962,17 +969,16 @@ function App() {
                     баллов за вращение
                   </Badge>
                   <Wheel
+                    ref={wheel}
                     prizes={wheelSnapshot || config.wheel_prizes}
-                    rotation={rotation}
                     spinning={spinning}
+                    winner={winningIndex}
                   />
-                  {win !== null && (
-                    <div className="win" role="status">
-                      {win > 0
-                        ? `Твои +${win} баллов!`
-                        : "В этот раз — без баллов. Следующая попытка впереди!"}
-                    </div>
-                  )}
+                  <div className={`wheel-result${win !== null && win > 0 ? " win" : " muted"}`} role="status" aria-live="polite" aria-atomic="true">
+                    {win !== null
+                      ? win > 0 ? `Твои +${win} баллов! Уже на балансе` : "В этот раз без баллов"
+                      : spinning ? "Сейчас узнаем твой результат…" : "Нажми на кнопку — лови свой шанс"}
+                  </div>
                   <button
                     className="wide"
                     disabled={
@@ -1061,8 +1067,7 @@ function App() {
                   </section>
                 </div>
               </div>
-            </>
-          )}
+          </div>
           {tab === "admin" &&
             (user?.role === "admin" || user?.role === "moderator" ? (
               <Admin

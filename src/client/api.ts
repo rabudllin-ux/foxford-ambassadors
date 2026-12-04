@@ -1,4 +1,9 @@
 export const tg = () => (window as any).Telegram?.WebApp;
+export function requestKey() {
+  // Some Telegram WebViews support getRandomValues but not randomUUID.
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, "0")).join("");
+}
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -11,14 +16,16 @@ export async function api(
   path: string,
   data?: unknown,
   key?: string,
+  signal?: AbortSignal,
 ): Promise<any> {
   const response = await fetch("/api" + path, {
+    signal,
     method: data === undefined ? "GET" : "POST",
     headers: {
       "Content-Type": "application/json",
       ...(tg()?.initData ? { Authorization: "tma " + tg().initData } : {}),
       ...(data !== undefined
-        ? { "Idempotency-Key": key || crypto.randomUUID() }
+        ? { "Idempotency-Key": key || requestKey() }
         : {}),
     },
     body: data === undefined ? undefined : JSON.stringify(data),

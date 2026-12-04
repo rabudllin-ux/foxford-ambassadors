@@ -14,6 +14,7 @@ export function rotationForWinner(
   previous: number,
   index: number,
   count: number,
+  turns = 5,
 ) {
   if (
     !Number.isInteger(count) ||
@@ -26,5 +27,5 @@ export function rotationForWinner(
     throw new Error("Некорректный сектор колеса.");
   const normalize = (angle: number) => ((angle % 360) + 360) % 360;
   const target = normalize(-((index + 0.5) * 360) / count);
-  return previous + 5 * 360 + normalize(target - normalize(previous));
+  return previous + turns * 360 + normalize(target - normalize(previous));
 }
