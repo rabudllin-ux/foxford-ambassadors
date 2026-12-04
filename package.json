@@ -18,7 +18,10 @@
     "check": "npm test && npm run build",
     "test:api": "node scripts/check-local.mjs",
     "qa:url": "node scripts/qa-url.mjs",
-    "package:handoff": "node scripts/package-handoff.mjs"
+    "package:handoff": "node scripts/package-handoff.mjs",
+    "dev:local": "npm run build && npm run db:local && wrangler dev --ip 127.0.0.1 --port 8787 --var BOT_TOKEN:TEST_ONLY_TOKEN --var OWNER_TELEGRAM_ID:7514879614",
+    "reference:generate": "node scripts/serverless-reference.mjs",
+    "reference:check": "node scripts/serverless-reference.mjs --check"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",

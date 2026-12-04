@@ -1,0 +1,30 @@
+{
+  "status": "migration_design_not_implemented",
+  "source": "src/server/index.ts",
+  "identity": "Verified ctx.initData.user on Telegram; current HTTP transport verifies signed initData",
+  "mutation_key": "Keep Idempotency-Key semantics as input.request_id; retries must reuse the key",
+  "roles": {
+    "public": "Current unauthenticated route; getCatalog will require Telegram in the target design",
+    "member": "Authenticated participant",
+    "reviewer": "owner or database role moderator/admin; own submissions excluded for non-owner",
+    "owner": "Server-configured owner ID; never accept owner status from input"
+  },
+  "routes": [
+    { "method": "GET", "path": "/api/public", "endpoint": "getCatalog", "role": "public" },
+    { "method": "GET", "path": "/api/health", "endpoint": null, "role": "public", "note": "Define separate operator health check for the target platform" },
+    { "method": "GET", "path": "/api/me", "endpoint": "getMe", "role": "member" },
+    { "method": "POST", "path": "/api/submissions", "endpoint": "submitVideo", "role": "member" },
+    { "method": "POST", "path": "/api/redeem", "endpoint": "redeemGift", "role": "member", "confirmed_field": "expected_price" },
+    { "method": "POST", "path": "/api/spin", "endpoint": "spinWheel", "role": "member", "confirmed_field": "expected_cost" },
+    { "method": "GET", "path": "/api/admin/overview", "endpoint": "adminOverview", "role": "reviewer", "note": "Response fields restricted further for non-owner" },
+    { "method": "POST", "path": "/api/admin/review", "endpoint": "reviewVideo", "role": "reviewer" },
+    { "method": "POST", "path": "/api/admin/views", "endpoint": "settleViews", "role": "reviewer" },
+    { "method": "POST", "path": "/api/admin/missions", "endpoint": "saveMission", "role": "owner" },
+    { "method": "POST", "path": "/api/admin/products", "endpoint": "saveProduct", "role": "owner" },
+    { "method": "POST", "path": "/api/admin/settings", "endpoint": "saveSettings", "role": "owner", "confirmed_field": "version" },
+    { "method": "POST", "path": "/api/admin/adjust", "endpoint": "adjustBalance", "role": "owner" },
+    { "method": "POST", "path": "/api/admin/orders", "endpoint": "updateOrder", "role": "owner" },
+    { "method": "POST", "path": "/api/admin/resets", "endpoint": "scheduleReset", "role": "owner" },
+    { "method": "POST", "path": "/api/admin/resets/cancel", "endpoint": "cancelReset", "role": "owner" }
+  ]
+}

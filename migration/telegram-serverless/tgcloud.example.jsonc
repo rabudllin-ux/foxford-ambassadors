@@ -1,0 +1,22 @@
+{
+  // Reference configuration. Copy to tgcloud.jsonc only in the migration branch
+  // after implementing and testing endpoints. No credentials belong here.
+  "$schema": "./node_modules/@tgcloud/cli/schema/tgcloud.json",
+  "static": {
+    "source": "dist",
+    "spa": true,
+    "immutable": ["/assets/*"],
+    "headers": [
+      { "path": "/*", "set": {
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+        "Content-Security-Policy": "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org; base-uri 'self'; form-action 'self'; object-src 'none'"
+      } },
+      { "path": "/index.html", "set": { "Cache-Control": "no-store" } },
+      { "path": "/", "set": { "Cache-Control": "no-store" } },
+      { "path": "/app/*", "set": { "Cache-Control": "no-store" } },
+      { "path": "/admin", "set": { "Cache-Control": "no-store" } }
+    ]
+  }
+}

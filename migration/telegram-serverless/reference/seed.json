@@ -1,0 +1,139 @@
+{
+  "settings": [
+    {
+      "id": 1,
+      "version": 1,
+      "data": "{\"weekly_limit\":3,\"top_videos\":10,\"top_views\":10000,\"referral_bonus\":50,\"spin_cost\":50,\"free_spins_per_video\":0,\"wheel_enabled\":false,\"wheel_prizes\":[{\"points\":0,\"weight\":5000},{\"points\":25,\"weight\":3000},{\"points\":50,\"weight\":1500},{\"points\":100,\"weight\":450},{\"points\":300,\"weight\":50}],\"notice\":\"\",\"referral_enabled\":false}"
+    }
+  ],
+  "users": [],
+  "missions": [
+    {
+      "id": "trend",
+      "title": "Тренд про учёбу в Фоксфорде",
+      "description": "Выбери любой тренд в TikTok и сними ролик про подготовку к экзаменам или учёбу в Домашней школе.\n\nПокажи связь с Фоксфордом: добавь скрин платформы, фрагмент вебинара, преподавателя или упомяни Фоксфорд в видео или вслух. Одного логотипа без связи с учёбой или преподавателями недостаточно.\n\nПримеры амбассадоров:\nhttps://disk.360.yandex.ru/i/fjhEOe6Lc-OM8w\nhttps://disk.360.yandex.ru/i/junMZ4gDwNkhhQ\n\nПеред публикацией:\n• Добавь хештег #Фоксфорд в описание.\n• Проверь, что профиль открыт.\n• Не удаляй и не скрывай опубликованный ролик.\n\nОбщий лимит — до трёх видео в неделю. Просмотры учитываются за первые 14 дней после публикации. Начисляется один бонус по достигнутому диапазону; бонусы не складываются.",
+      "difficulty": "simple",
+      "base": 50,
+      "bonus1": 50,
+      "bonus2": 75,
+      "bonus3": 100,
+      "active": 1,
+      "position": 0,
+      "version": 1,
+      "started_at": "2026-11-27T00:00:00.000Z"
+    },
+    {
+      "id": "edit",
+      "title": "Эдит с преподавателем",
+      "description": "Собери эдит или нарезку с моментами из вебинара медийного преподавателя Фоксфорда. Выбери смешные реакции, запоминающиеся фразы или моменты с занятия. Добавь трендовую музыку и эффекты на свой вкус.\n\nОтметь в TikTok преподавателя, который появился в ролике.\n\nПримеры амбассадоров:\nhttps://disk.360.yandex.ru/i/7XQYQual1r_F6g\nhttps://disk.360.yandex.ru/i/Mow79nzJb8-RQA\nhttps://disk.360.yandex.ru/i/vifv4xOBuAaCrg\n\nАккаунты преподавателей:\n@oge_bros — https://www.tiktok.com/@oge_bros\n@ege_bros — https://www.tiktok.com/@ege_bros\n@avramenko_ege — https://www.tiktok.com/@avramenko_ege\n@avramenko_fox — https://www.tiktok.com/@avramenko_fox\n@trushin_math — https://www.tiktok.com/@trushin_math\n@budul_fox_oge — https://www.tiktok.com/@budul_fox_oge\n@ninamax_math — https://www.tiktok.com/@ninamax_math\n@kuznetsova_fox — https://www.tiktok.com/@kuznetsova_fox\n@chorbu_fox — https://www.tiktok.com/@chorbu_fox\n@rudnev_fox — https://www.tiktok.com/@rudnev_fox\n@penkin_fox — https://www.tiktok.com/@penkin_fox\n@lisakuli_fox — https://www.tiktok.com/@lisakuli_fox\n@lit_kravchenko_fox — https://www.tiktok.com/@lit_kravchenko_fox\n@simakova_fox — https://www.tiktok.com/@simakova_fox\n@gorbachev_fox — https://www.tiktok.com/@gorbachev_fox\n@lukantseva_fox — https://www.tiktok.com/@lukantseva_fox\n@safianov_fox — https://www.tiktok.com/@safianov_fox\n\nПеред публикацией:\n• Добавь хештег #Фоксфорд в описание.\n• Проверь, что профиль открыт.\n• Не удаляй и не скрывай опубликованный ролик.\n\nОбщий лимит — до трёх видео в неделю. Просмотры учитываются за первые 14 дней после публикации. Начисляется один бонус по достигнутому диапазону; бонусы не складываются.",
+      "difficulty": "simple",
+      "base": 50,
+      "bonus1": 50,
+      "bonus2": 75,
+      "bonus3": 100,
+      "active": 1,
+      "position": 1,
+      "version": 1,
+      "started_at": "2026-11-27T00:00:00.000Z"
+    },
+    {
+      "id": "lifehack",
+      "title": "Поделись лайфхаком для учёбы",
+      "description": "Выбери один совет, который помогает тебе в учёбе, и объясни на своём примере. Например: как планировать подготовку к экзаменам, заниматься, когда не хочется, не откладывать подготовку или найти мотивацию.\n\nУпомяни Фоксфорд и расскажи, как он связан с твоей учёбой.\n\nПеред публикацией:\n• Добавь хештег #Фоксфорд в описание.\n• Проверь, что профиль открыт.\n• Не удаляй и не скрывай опубликованный ролик.\n\nОбщий лимит — до трёх видео в неделю. Просмотры учитываются за первые 14 дней после публикации. Начисляется один бонус по достигнутому диапазону; бонусы не складываются.",
+      "difficulty": "simple",
+      "base": 50,
+      "bonus1": 50,
+      "bonus2": 75,
+      "bonus3": 100,
+      "active": 1,
+      "position": 2,
+      "version": 1,
+      "started_at": "2026-11-27T00:00:00.000Z"
+    },
+    {
+      "id": "teacher-tiktok",
+      "title": "Тема из TikTok преподавателя",
+      "description": "Расскажи о ролике из TikTok преподавателя Фоксфорда, который помог тебе разобраться в теме. Покажи фрагмент или объясни тему своими словами. Поделись, чего ты раньше не знал и как объяснение помогло.\n\nВ конце посоветуй зрителям заглянуть в TikTok преподавателя. Отметь его аккаунт.\n\nАккаунты преподавателей:\n@oge_bros — https://www.tiktok.com/@oge_bros\n@ege_bros — https://www.tiktok.com/@ege_bros\n@avramenko_ege — https://www.tiktok.com/@avramenko_ege\n@avramenko_fox — https://www.tiktok.com/@avramenko_fox\n@trushin_math — https://www.tiktok.com/@trushin_math\n@budul_fox_oge — https://www.tiktok.com/@budul_fox_oge\n@ninamax_math — https://www.tiktok.com/@ninamax_math\n@kuznetsova_fox — https://www.tiktok.com/@kuznetsova_fox\n@chorbu_fox — https://www.tiktok.com/@chorbu_fox\n@rudnev_fox — https://www.tiktok.com/@rudnev_fox\n@penkin_fox — https://www.tiktok.com/@penkin_fox\n@lisakuli_fox — https://www.tiktok.com/@lisakuli_fox\n@lit_kravchenko_fox — https://www.tiktok.com/@lit_kravchenko_fox\n@simakova_fox — https://www.tiktok.com/@simakova_fox\n@gorbachev_fox — https://www.tiktok.com/@gorbachev_fox\n@lukantseva_fox — https://www.tiktok.com/@lukantseva_fox\n@safianov_fox — https://www.tiktok.com/@safianov_fox\n\nПеред публикацией:\n• Добавь хештег #Фоксфорд в описание.\n• Проверь, что профиль открыт.\n• Не удаляй и не скрывай опубликованный ролик.\n\nОбщий лимит — до трёх видео в неделю. Просмотры учитываются за первые 14 дней после публикации. Начисляется один бонус по достигнутому диапазону; бонусы не складываются.",
+      "difficulty": "complex",
+      "base": 100,
+      "bonus1": 100,
+      "bonus2": 150,
+      "bonus3": 200,
+      "active": 1,
+      "position": 3,
+      "version": 1,
+      "started_at": "2026-11-27T00:00:00.000Z"
+    },
+    {
+      "id": "teacher-telegram",
+      "title": "Расскажи о Telegram преподавателя",
+      "description": "Найди в Telegram-канале преподавателя Фоксфорда материал, который помог тебе в учёбе: карточки, разбор или совет.\n\nСними ролик: поделись одной полезной мыслью и объясни, как она пригодится при подготовке. В конце посоветуй зрителям заглянуть в канал. В описании к ролику укажи название канала преподавателя.\n\nКаналы преподавателей:\n@oge_bros — https://t.me/+X3f2JFIjvi44ZWJi\n@ege_bros — https://t.me/+vGN4o_b8idpmNjMy\n@avramenko_ege — https://t.me/+764mtCm-ZoAwNDJi\n@avramenko_fox — https://t.me/+Zr7dUWDyi5o0ZjBi\n@trushin_math — https://t.me/+bzcocbzc9ks4ZWNi\n@budul_fox_oge — https://t.me/+Bdharv74jlBhMTNi\n@ninamax_math — https://t.me/+crDph6NlzI5lNmJi\n@kuznetsova_fox — https://t.me/+AhjU-m8WO7A2ZjIy\n@chorbu_fox — https://t.me/+KY4GZq-9EnE5Y2Iy\n@chorbu_oge_fox — https://t.me/+EkxfCRmV24gxNzEy\n@rudnev_fox — https://t.me/+rGNmpAgZ8TljMzRi\n@penkin_fox — https://t.me/+UkVfb2m9YYQ0ZGQy\n@lisakuli_fox — https://t.me/+47qvbKXNLBs1NzQy\n@lit_kravchenko_fox — https://t.me/+5MCEVaFfn8FlNDdi\n@simakova_fox — https://t.me/+W_x_FwNIIRpjNGEy\n@gorbachev_fox — https://t.me/+xEF15LOvvE02ODYy\n@lukantseva_oge_fox — https://t.me/+CCttPojdKFE0M2Vi\n@lukantseva_fox — https://t.me/+O06pFiKm6rNkMjdi\n@safianov_fox — https://t.me/+UF4jIM2ptvw2ODhi\n\nПеред публикацией:\n• Добавь хештег #Фоксфорд в описание.\n• Проверь, что профиль открыт.\n• Не удаляй и не скрывай опубликованный ролик.\n\nОбщий лимит — до трёх видео в неделю. Просмотры учитываются за первые 14 дней после публикации. Начисляется один бонус по достигнутому диапазону; бонусы не складываются.",
+      "difficulty": "complex",
+      "base": 100,
+      "bonus1": 100,
+      "bonus2": 150,
+      "bonus3": 200,
+      "active": 1,
+      "position": 4,
+      "version": 1,
+      "started_at": "2026-11-27T00:00:00.000Z"
+    }
+  ],
+  "submissions": [],
+  "products": [
+    {
+      "id": "ozon",
+      "name": "Сертификат Ozon",
+      "description": "500 ₽ на то, что давно хотелось",
+      "category": "certificate",
+      "price": 500,
+      "stock": 0,
+      "min_videos": 3,
+      "requires_top": 0,
+      "active": 1,
+      "version": 1
+    },
+    {
+      "id": "airpods",
+      "name": "AirPods",
+      "description": "Техника для топ-амбассадоров. Модель уточнит администратор.",
+      "category": "tech",
+      "price": 2500,
+      "stock": 0,
+      "min_videos": 0,
+      "requires_top": 1,
+      "active": 1,
+      "version": 1
+    },
+    {
+      "id": "goldapple",
+      "name": "Золотое яблоко",
+      "description": "Подарочный сертификат на 500 ₽",
+      "category": "certificate",
+      "price": 500,
+      "stock": 0,
+      "min_videos": 3,
+      "requires_top": 0,
+      "active": 0,
+      "version": 1
+    },
+    {
+      "id": "wildberries",
+      "name": "Сертификат Wildberries",
+      "description": "Подарочный сертификат на 500 ₽",
+      "category": "certificate",
+      "price": 500,
+      "stock": 0,
+      "min_videos": 3,
+      "requires_top": 0,
+      "active": 0,
+      "version": 1
+    }
+  ],
+  "orders": [],
+  "operations": [],
+  "ledger": [],
+  "referrals": [],
+  "notifications": [],
+  "reset_events": []
+}

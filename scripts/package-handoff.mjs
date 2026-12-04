@@ -11,6 +11,7 @@ const git = (...args) => execFileSync("git", args, {
 try {
   if (git("status", "--porcelain", "--untracked-files=normal"))
     throw new Error("Сначала сохраните изменения коммитом: архив собирается из HEAD, а не из рабочей папки.");
+  execFileSync(process.execPath, [fileURLToPath(new URL("serverless-reference.mjs", import.meta.url)), "--check"], { cwd: root, stdio: "inherit" });
   const revision = git("rev-parse", "HEAD");
   const files = git("ls-tree", "-r", "-z", "--name-only", "HEAD").split("\0").filter(Boolean);
   if (files.some(p => (/\.(?:db|sqlite|sqlite3)$/.test(p)
@@ -34,7 +35,10 @@ try {
     bytes: bytes.length,
     sha256,
     files,
-    entrypoint: "README.md",
+    entrypoint: "START_HERE.md",
+    targets: { cloudflare: "implemented_current_test_bot", telegram_serverless: "reference_kit_adapter_not_implemented" },
+    test_bot_guide: "docs/TEST_BOT_DEVELOPMENT.md",
+    serverless_kit: "migration/telegram-serverless/README.md",
     transfer_guide: "docs/TRANSFER_PACKAGE.md",
     telegram_migration: "docs/TELEGRAM_SERVERLESS.md",
   };

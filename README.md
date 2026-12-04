@@ -4,13 +4,22 @@ Telegram Mini App для миссий, видео, баллов и подарк�
 
 [Приватный репозиторий проекта](https://github.com/rabudllin-ux/foxford-ambassadors) · основная ветка main.
 
-**Для передачи отделу начните с [пошагового руководства](docs/HANDOFF.md).** Для ежедневной работы есть [инструкция администратора](docs/ADMIN_GUIDE.md).
+**Разработчику: [начните с START_HERE.md](START_HERE.md).** Там собраны два сценария: редактирование текущего тестового бота и перенос на Telegram Serverless. Для ежедневной работы есть [инструкция администратора](docs/ADMIN_GUIDE.md).
+
+| Что нужно сделать | Куда перейти |
+|---|---|
+| Продолжать менять работающего тестового бота | [Локальная разработка → проверки → публикация](docs/TEST_BOT_DEVELOPMENT.md) |
+| Забрать материалы для Telegram Serverless | [Схема, триггеры, seed, карта API и конфигурация](migration/telegram-serverless/README.md) |
+| Выполнить перенос на Telegram | [План реализации и приёмки](docs/TELEGRAM_SERVERLESS.md) |
+| Передать доступы, базу или запустить другой Cloudflare-стенд | [Руководство отдела](docs/HANDOFF.md) |
+
+Рабочий путь Cloudflare сохранён. Комплект Telegram Serverless — материалы для адаптера, а не уже развёрнутая замена backend. Разработка переноса ведётся в отдельной копии/ветке; текущий тестовый бот продолжает обновляться из проверенного кода main.
 
 Текущий релиз: [v0.1.3 — Исправления безопасности](docs/releases/v0.1.3.md). [Отчёт проверки](docs/SECURITY_REVIEW.md).
 
 ## Скачать отдельный пакет для переноса
 
-**[Скачать все файлы проекта одним ZIP — снимок handoff-2026-12-04](https://github.com/rabudllin-ux/foxford-ambassadors/archive/refs/tags/handoff-2026-12-04.zip).** Для скачивания из приватного репозитория нужен доступ GitHub. Архив можно отдельно передать разработчикам; после распаковки начните с этого README и [инструкции к пакету](docs/TRANSFER_PACKAGE.md).
+**[Скачать весь комплект одним ZIP — снимок handoff-2026-12-04-v2](https://github.com/rabudllin-ux/foxford-ambassadors/archive/refs/tags/handoff-2026-12-04-v2.zip).** Для скачивания из приватного репозитория нужен доступ GitHub. Архив можно отдельно передать разработчикам; после распаковки начните с [START_HERE](START_HERE.md) и [инструкции к пакету](docs/TRANSFER_PACKAGE.md).
 
 В архиве — Mini App, админка, сервер, фирменные материалы, миграции, тесты и вся документация, включая [план переноса на Telegram Serverless](docs/TELEGRAM_SERVERLESS.md). Рабочую базу участников и секреты передают отдельно по [руководству отдела](docs/HANDOFF.md). Для сохранения истории изменений используйте Git clone вместо ZIP.
 
@@ -53,6 +62,9 @@ npm run preview
 | npm run deploy | Сборка и публикация Worker с интерфейсом |
 | npm run configure:bot | Настройка токена и меню бота |
 | npm run package:handoff | Отдельный ZIP всех файлов коммита и manifest для передачи |
+| npm run dev:local | Полный локальный стенд с фиктивным токеном и тестовым владельцем |
+| npm run reference:generate | Пересоздать эталон схемы и seed из всех миграций |
+| npm run reference:check | Проверить эталон, восстановление SQLite и карту API |
 
 После правок интерфейса для preview повторите npm run build. Команда npm run dev запускает только Vite.
 
@@ -67,6 +79,7 @@ scripts/            Подключение бота и локальные про
 tests/              Авторизация, награды, повторы, остатки, колесо
 .github/workflows/  Проверки и публикация из GitHub
 docs/               Руководства и история решений
+migration/          Комплект адаптации Telegram Serverless
 ~~~
 
 ## Текущие правила
@@ -86,6 +99,9 @@ Workflow Check проверяет изменения на Windows и Linux. Work
 ## Документация
 
 - [Передача и развёртывание](docs/HANDOFF.md)
+- [Точка входа разработчика](START_HERE.md)
+- [Редактирование текущего тестового бота](docs/TEST_BOT_DEVELOPMENT.md)
+- [Технический комплект Telegram Serverless](migration/telegram-serverless/README.md)
 - [Отдельный ZIP и инструкция получателю](docs/TRANSFER_PACKAGE.md)
 - [Перенос на Telegram Serverless: гайд разработчику](docs/TELEGRAM_SERVERLESS.md)
 - [Работа администратора](docs/ADMIN_GUIDE.md)
