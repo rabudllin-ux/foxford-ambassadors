@@ -77,6 +77,7 @@ Workflow Check проверяет изменения на Windows и Linux. Work
 ## Документация
 
 - [Передача и развёртывание](docs/HANDOFF.md)
+- [Перенос на Telegram Serverless: гайд разработчику](docs/TELEGRAM_SERVERLESS.md)
 - [Работа администратора](docs/ADMIN_GUIDE.md)
 - [Текущий стенд и подключения](docs/DEPLOYMENT.md)
 - [Возможности и ограничения](docs/IMPLEMENTATION.md)

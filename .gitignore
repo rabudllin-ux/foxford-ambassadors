@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .wrangler/
+.tgcloud/
 .env
 .env.*
 !.env.example
