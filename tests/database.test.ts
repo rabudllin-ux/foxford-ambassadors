@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 function migrate(db: DatabaseSync, filename: string) {
   db.exec(readFileSync(new URL("../migrations/" + filename, import.meta.url), "utf8"));
 }
-function database(version = 7) {
+function database(version = 8) {
   const db = new DatabaseSync(":memory:");
   for (const name of ["0001_initial.sql", "0002_missions.sql", "0003_inventory_version.sql", "0004_unified_balance.sql"])
     migrate(db, name);
@@ -16,6 +16,7 @@ function database(version = 7) {
   }
   if (version >= 6) migrate(db, "0006_delayed_video_rewards.sql");
   if (version >= 7) migrate(db, "0007_confirm_exchange_price.sql");
+  if (version >= 8) migrate(db, "0008_security_atomic_updates.sql");
   db.exec(
     "INSERT INTO users(id,name) VALUES('admin','Owner'),('one','One'),('two','Two');",
   );

@@ -24,7 +24,9 @@ export function viewBonus(views: number, bonuses: number[]): number {
         : 0;
 }
 export function videoIdentity(input: string): { key: string; url: string } {
-  const url = new URL(input);
+  let url: URL;
+  try { url = new URL(input); }
+  catch { throw new Error("Нужна полная HTTPS-ссылка на ролик TikTok."); }
   if (url.protocol !== "https:" || url.username || url.password || url.port)
     throw new Error("Нужна HTTPS-ссылка на опубликованный ролик TikTok.");
   if (!["www.tiktok.com", "tiktok.com", "m.tiktok.com"].includes(url.hostname))

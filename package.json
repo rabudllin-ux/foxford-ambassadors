@@ -1,9 +1,11 @@
 {
   "name": "foxford-ambassadors",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24 <25" },
+  "engines": {
+    "node": ">=24 <25"
+  },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
@@ -18,17 +20,17 @@
     "qa:url": "node scripts/qa-url.mjs"
   },
   "dependencies": {
+    "lucide-react": "^0.468.0",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0",
-    "lucide-react": "^0.468.0"
+    "react-dom": "^19.2.0"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "latest",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
-    "@cloudflare/workers-types": "latest",
+    "tsx": "^4.21.0",
     "typescript": "^5.9.0",
     "vite": "^7.2.0",
-    "tsx": "^4.21.0",
-    "wrangler": "4.168.0"
+    "wrangler": "4.171.0"
   }
 }

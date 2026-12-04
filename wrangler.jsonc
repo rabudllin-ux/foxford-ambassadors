@@ -8,7 +8,7 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"],
+    "run_worker_first": true,
   },
   "d1_databases": [
     {
@@ -21,6 +21,9 @@
   "triggers": {
     "crons": ["*/5 * * * *"],
   },
+  "ratelimits": [
+    { "name": "API_RATE_LIMITER", "namespace_id": "8271042", "simple": { "limit": 240, "period": 60 } }
+  ],
   "vars": {
     "APP_NAME": "Амбассадоры Фоксфорда",
     "BOT_USERNAME": "foxfordprivateclublogin_bot",

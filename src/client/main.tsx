@@ -378,7 +378,7 @@ function App() {
     try {
       pendingSpinKey.current ||= requestKey();
       motion?.start();
-      const result = await api("/spin", {}, pendingSpinKey.current, controller.signal);
+      const result = await api("/spin", { expected_cost: user.free_spins > 0 ? 0 : config.spin_cost }, pendingSpinKey.current, controller.signal);
       window.clearTimeout(timeout);
       pendingSpinKey.current = null;
       setWheelSnapshot(result.prizes);
@@ -388,11 +388,12 @@ function App() {
       try { tg()?.HapticFeedback?.notificationOccurred("success"); } catch { /* Optional device feedback. */ }
       await refresh();
     } catch (e) {
-      if (e instanceof ApiError && e.status < 500)
+      if (e instanceof ApiError && e.status < 500 && ![408, 429].includes(e.status))
         pendingSpinKey.current = null;
       setError(controller.signal.aborted
         ? "Не получили ответ. Нажми ещё раз — повторно баллы не спишутся."
         : (e as Error).message);
+      if (e instanceof ApiError && e.status === 409) await refresh().catch(() => {});
     } finally {
       window.clearTimeout(timeout);
       motion?.stop();
@@ -630,7 +631,7 @@ function App() {
                           <button
                             onClick={() => {
                               if (requireUser())
-                                setModal({ type: "submit", mission, key: crypto.randomUUID() });
+                                setModal({ type: "submit", mission, key: requestKey() });
                             }}
                           >
                             <Plus size={17} />
@@ -874,7 +875,7 @@ function App() {
                       user={user}
                       redeem={() => {
                         if (requireUser())
-                          setModal({ type: "redeem", product: p, key: crypto.randomUUID() });
+                          setModal({ type: "redeem", product: p, key: requestKey() });
                       }}
                     />
                   ))}
@@ -1183,7 +1184,7 @@ function App() {
                 className="wide"
                 onClick={() => {
                   if (requireUser())
-                    setModal({ type: "submit", mission: modal.mission, key: crypto.randomUUID() });
+                    setModal({ type: "submit", mission: modal.mission, key: requestKey() });
                 }}
               >
                 <Plus size={18} />

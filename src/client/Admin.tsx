@@ -10,7 +10,7 @@ import {
   RefreshCw,
   AlertCircle,
 } from "lucide-react";
-import { api, date, format } from "./api";
+import { api, date, format, requestKey } from "./api";
 import "./admin.css";
 type Row = Record<string, any>;
 const sections = [
@@ -120,7 +120,7 @@ export function Admin({
   }, []);
   function edit(type: string, row: Row = {}) {
     setError("");
-    setModal({ type, key: crypto.randomUUID() });
+    setModal({ type, key: requestKey() });
     setForm({ ...row });
   }
   async function save(path: string, payload: Row) {
@@ -178,7 +178,7 @@ export function Admin({
           Обновить
         </button>
       </div>
-      <dl className="admin-metrics">
+      {owner && <dl className="admin-metrics">
         {[
           ["Участников", data.totals.users],
           ["Принято роликов", data.totals.accepted],
@@ -193,7 +193,7 @@ export function Admin({
             <dd>{format(value || 0)}</dd>
           </div>
         ))}
-      </dl>
+      </dl>}
       <nav className="admin-tabs" aria-label="Разделы управления">
         {availableSections.map(([id, label]) => (
             <button

@@ -18,8 +18,14 @@ export async function api(
   key?: string,
   signal?: AbortSignal,
 ): Promise<any> {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  const timer = setTimeout(abort, 20000);
+  signal?.addEventListener("abort", abort, { once: true });
+  if (signal?.aborted) abort();
+  try {
   const response = await fetch("/api" + path, {
-    signal,
+    signal: controller.signal,
     method: data === undefined ? "GET" : "POST",
     headers: {
       "Content-Type": "application/json",
@@ -30,13 +36,22 @@ export async function api(
     },
     body: data === undefined ? undefined : JSON.stringify(data),
   });
-  const result = (await response.json()) as any;
+  let result: any;
+  try { result = await response.json(); }
+  catch { throw new ApiError("Сервер не ответил корректно. Повторите попытку.", response.ok ? 502 : response.status); }
   if (!response.ok)
     throw new ApiError(
       result.error || "Не удалось выполнить запрос.",
       response.status,
     );
   return result;
+  } catch (error) {
+    if (controller.signal.aborted) throw new ApiError("Сервер не ответил вовремя. Повторите попытку.", 408);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+  }
 }
 export const format = (n: number | string | null | undefined) =>
   Number(n || 0).toLocaleString("ru-RU");

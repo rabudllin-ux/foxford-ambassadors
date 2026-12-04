@@ -45,6 +45,7 @@ export async function verifyTelegram(
   if (diff) throw new Error("Подпись Telegram недействительна.");
   const user = JSON.parse(params.get("user") || "{}");
   if (
+    !user || typeof user !== "object" || Array.isArray(user) ||
     !Number.isSafeInteger(user.id) ||
     user.id <= 0 ||
     typeof user.first_name !== "string"

@@ -1,4 +1,5 @@
 import { verifyTelegram } from "./auth";
+import { HttpError, readJsonBody as body, secureResponse } from "./security";
 import {
   videoIdentity,
   weekKey,
@@ -14,22 +15,16 @@ interface Env {
   BOT_TOKEN?: string;
   BOT_USERNAME?: string;
   OWNER_TELEGRAM_ID?: string;
+  API_RATE_LIMITER: RateLimit;
 }
 type Row = Record<string, any>;
-class HttpError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
 const json = (data: unknown, status = 200) =>
   Response.json(data, {
     status,
     headers: {
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
+      ...(status === 429 ? { "Retry-After": "60" } : {}),
     },
   });
 const statement = (env: Env, sql: string, ...values: any[]) =>
@@ -66,20 +61,6 @@ function integer(value: unknown, label: string, min = 0, max = 100000): number {
     fail(`«${label}»: целое число от ${min} до ${max}.`);
   return value as number;
 }
-async function body(request: Request): Promise<Row> {
-  if (Number(request.headers.get("Content-Length")) > 32768)
-    fail("Запрос слишком большой.", 413);
-  const raw = await request.text();
-  if (raw.length > 32768) fail("Запрос слишком большой.", 413);
-  try {
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
-      fail("Некорректный запрос.");
-    return parsed;
-  } catch {
-    return fail("Некорректный JSON.");
-  }
-}
 async function userFor(request: Request, env: Env): Promise<Row> {
   if (!env.BOT_TOKEN)
     fail("Подключение Telegram ещё настраивается. Каталог уже доступен.", 503);
@@ -92,6 +73,11 @@ async function userFor(request: Request, env: Env): Promise<Row> {
   } catch (e) {
     return fail((e as Error).message, 401);
   }
+  // Limit by the verified Telegram identity, before touching D1. No shared-IP
+  // limit: an entire school may use the same network.
+  if (!(await env.API_RATE_LIMITER.limit({
+    key: `foxford:${user.id}`, delta: request.method === "POST" ? 4 : 1,
+  })).success) fail("Слишком много запросов. Подождите минуту и повторите.", 429);
   const inviter =
     user.inviter &&
     user.inviter !== user.id &&
@@ -321,6 +307,10 @@ async function api(request: Request, env: Env): Promise<Response> {
       );
     if (!config.wheel_enabled)
       fail("Колесо пока закрыто. Администратор сообщит о запуске.", 409);
+    const b = await body(request);
+    const expectedCost = integer(b.expected_cost, "Подтверждённая стоимость вращения", 0);
+    if (expectedCost !== (user.free_spins > 0 ? 0 : config.spin_cost))
+      fail("Стоимость или бесплатные попытки изменились. Обновите данные и подтвердите вращение ещё раз.", 409);
     const prizes = validatePrizes(config.wheel_prizes),
       prize = selectPrize(prizes, randomSample());
     return json(
@@ -337,17 +327,19 @@ async function api(request: Request, env: Env): Promise<Response> {
   if (!path.startsWith("/api/admin/")) fail("Не найдено.", 404);
   admin(user);
   if (method === "GET" && path === "/api/admin/overview") {
+    // Reviewers need videos and review history, never certificate codes or wallets.
+    const owner = Boolean(user.owner);
     return json({
       ...(await publicData(env)),
       all_missions: await rows(
         env,
         "SELECT * FROM missions ORDER BY position,id",
       ),
-      all_products: await rows(env, "SELECT * FROM products ORDER BY price,id"),
-      users: await rows(
+      all_products: owner ? await rows(env, "SELECT * FROM products ORDER BY price,id") : [],
+      users: owner ? await rows(
         env,
         "SELECT * FROM users ORDER BY created_at DESC LIMIT 200",
-      ),
+      ) : [],
       submissions: await rows(
         env,
         `SELECT s.*, u.name AS user_name FROM submissions s JOIN users u ON u.id=s.user_id
@@ -355,22 +347,23 @@ async function api(request: Request, env: Env): Promise<Response> {
            CASE WHEN s.status='pending' THEN s.created_at WHEN s.status='approved' AND s.views IS NULL THEN s.payout_due_at END ASC,
            s.created_at DESC LIMIT 200`,
       ),
-      orders: await rows(
+      orders: owner ? await rows(
         env,
         "SELECT o.*,u.name AS user_name FROM orders o JOIN users u ON u.id=o.user_id ORDER BY o.created_at DESC LIMIT 200",
-      ),
+      ) : [],
       operations: await rows(
         env,
-        "SELECT id,kind,actor,target,ref,created_at FROM operations ORDER BY created_at DESC LIMIT 100",
+        owner ? "SELECT id,kind,actor,target,ref,created_at FROM operations ORDER BY created_at DESC LIMIT 100"
+          : "SELECT id,kind,actor,target,ref,created_at FROM operations WHERE kind IN ('approve','reject','views') ORDER BY created_at DESC LIMIT 100",
       ),
-      reset_events: await rows(
+      reset_events: owner ? await rows(
         env,
         "SELECT * FROM reset_events ORDER BY due_at DESC LIMIT 20",
-      ),
-      totals: await first(
+      ) : [],
+      totals: owner ? await first(
         env,
         "SELECT count(*) AS users,sum(points) AS points,sum(accepted) AS accepted,sum(views) AS views FROM users",
-      ),
+      ) : { users: 0, points: 0, accepted: 0, views: 0 },
     });
   }
   const b = await body(request);
@@ -381,6 +374,8 @@ async function api(request: Request, env: Env): Promise<Response> {
       String(b.id),
     );
     if (!submission) fail("Заявка не найдена.", 404);
+    if (!user.owner && submission!.user_id === user.id)
+      fail("Свою работу должен проверить другой администратор.", 403);
     const config = await settings(env);
     if (!["approve", "reject"].includes(b.action))
       fail("Некорректное действие.");
@@ -409,6 +404,8 @@ async function api(request: Request, env: Env): Promise<Response> {
       String(b.id),
     );
     if (!submission) fail("Заявка не найдена.", 404);
+    if (!user.owner && submission!.user_id === user.id)
+      fail("Свою работу должен проверить другой администратор.", 403);
     const sampled = new Date(String(b.sampled_at));
     if (
       !Number.isFinite(sampled.getTime()) ||
@@ -435,7 +432,7 @@ async function api(request: Request, env: Env): Promise<Response> {
   }
   admin(user, true);
   if (method === "POST" && path === "/api/admin/missions") {
-    const id = b.id ? textField(b.id, "ID", 80) : crypto.randomUUID();
+    const id = b.id ? textField(b.id, "ID", 80) : keyFor(request);
     if (!["simple", "complex"].includes(b.difficulty))
       fail("Выберите сложность.");
     await env.DB.batch([
@@ -467,7 +464,7 @@ async function api(request: Request, env: Env): Promise<Response> {
     return json({ id });
   }
   if (method === "POST" && path === "/api/admin/products") {
-    const id = b.id ? textField(b.id, "ID", 80) : crypto.randomUUID();
+    const id = b.id ? textField(b.id, "ID", 80) : keyFor(request);
     if (!["certificate", "tech"].includes(b.category))
       fail("Выберите категорию.");
     const changes = await env.DB.batch([
@@ -531,29 +528,9 @@ async function api(request: Request, env: Env): Promise<Response> {
       notice: textField(b.notice || "", "Объявление", 1000, 0),
       ...(chat !== undefined && { support_chat_url: chat }),
     };
-    await env.DB.batch([
-      statement(
-        env,
-        "UPDATE settings SET data=json_patch(data,?),version=version+1 WHERE id=1",
-        JSON.stringify(config),
-      ),
-      statement(
-        env,
-        "UPDATE users SET top_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE top_at IS NULL AND accepted>=? AND views>=?",
-        config.top_videos,
-        config.top_views,
-      ),
-      statement(
-        env,
-        "INSERT INTO operations(id,kind,actor,target,ref,data) VALUES(?,?,?,?,?,?)",
-        crypto.randomUUID(),
-        "settings_update",
-        user.id,
-        user.id,
-        "settings",
-        JSON.stringify(config),
-      ),
-    ]);
+    await operation(env, request, user, "settings_update", user.id, "settings", {
+      config, expected_version: integer(b.version, "Версия настроек", 1, 1e9),
+    });
     return json({ ok: true });
   }
   if (method === "POST" && path === "/api/admin/adjust") {
@@ -600,39 +577,15 @@ async function api(request: Request, env: Env): Promise<Response> {
       );
     if (!["processing", "delivered"].includes(b.status))
       fail("Некорректный статус.");
-    if (["cancelled", "delivered"].includes(order!.status))
-      fail("Обмен уже закрыт.", 409);
     const delivery = textField(
       b.delivery || "",
       "Информация о выдаче",
       2000,
       b.status === "delivered" ? 3 : 0,
     );
-    await env.DB.batch([
-      statement(
-        env,
-        "UPDATE orders SET status=?,delivery=? WHERE id=? AND status IN('pending','processing')",
-        b.status,
-        delivery,
-        order!.id,
-      ),
-      statement(
-        env,
-        "INSERT INTO operations(id,kind,actor,target,ref,data) VALUES(?,?,?,?,?,?)",
-        crypto.randomUUID(),
-        "order_update",
-        user.id,
-        order!.user_id,
-        order!.id,
-        JSON.stringify({ status: b.status }),
-      ),
-      statement(
-        env,
-        "INSERT INTO notifications(user_id,text) VALUES(?,?)",
-        order!.user_id,
-        "Статус вашего обмена обновлён. Откройте личный кабинет.",
-      ),
-    ]);
+    await operation(env, request, user, "order_update", order!.user_id, order!.id, {
+      status: b.status, delivery,
+    });
     return json({ ok: true });
   }
   if (method === "POST" && path === "/api/admin/resets") {
@@ -686,28 +639,7 @@ async function api(request: Request, env: Env): Promise<Response> {
     return json({ id });
   }
   if (method === "POST" && path === "/api/admin/resets/cancel") {
-    await env.DB.batch([
-      statement(
-        env,
-        "UPDATE reset_events SET status='cancelled' WHERE id=? AND status='scheduled'",
-        String(b.id),
-      ),
-      statement(
-        env,
-        "INSERT INTO notifications(user_id,text) SELECT id,? FROM users",
-        "Запланированное обнуление баллов отменено. Баланс сохранён.",
-      ),
-      statement(
-        env,
-        "INSERT INTO operations(id,kind,actor,target,ref,data) VALUES(?,?,?,?,?,?)",
-        crypto.randomUUID(),
-        "reset_cancel",
-        user.id,
-        user.id,
-        String(b.id),
-        "{}",
-      ),
-    ]);
+    await operation(env, request, user, "reset_cancel", user.id, textField(b.id, "Обнуление", 80), { atomic: 1 });
     return json({ ok: true });
   }
   return fail("Не найдено.", 404);
@@ -747,15 +679,22 @@ export async function scheduled(env: Env) {
   if (!env.BOT_TOKEN) return;
   const pending = await rows(
     env,
-    "SELECT * FROM notifications WHERE sent_at IS NULL AND attempts<6 AND next_attempt_at<=? ORDER BY id LIMIT 20",
-    new Date().toISOString(),
+    "SELECT id FROM notifications WHERE sent_at IS NULL AND attempts<6 AND next_attempt_at<=? AND (lease_until IS NULL OR lease_until<=?) ORDER BY id LIMIT 20",
+    new Date().toISOString(), new Date().toISOString(),
   );
-  for (const message of pending) {
+  for (const candidate of pending) {
+    const token = crypto.randomUUID();
+    const now = new Date().toISOString();
+    const message = await first(env,
+      "UPDATE notifications SET lease_token=?,lease_until=? WHERE id=? AND sent_at IS NULL AND attempts<6 AND next_attempt_at<=? AND (lease_until IS NULL OR lease_until<=?) RETURNING *",
+      token, new Date(Date.now() + 60000).toISOString(), candidate.id, now, now);
+    if (!message) continue;
     try {
       const response = await fetch(
         `https://api.telegram.org/bot${env.BOT_TOKEN}/sendMessage`,
         {
           method: "POST",
+          signal: AbortSignal.timeout(10000),
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             chat_id: message.user_id,
@@ -771,27 +710,30 @@ export async function scheduled(env: Env) {
       if (result.ok)
         await statement(
           env,
-          "UPDATE notifications SET sent_at=?,error=NULL WHERE id=?",
+          "UPDATE notifications SET sent_at=?,error=NULL,lease_token=NULL,lease_until=NULL WHERE id=? AND lease_token=?",
           new Date().toISOString(),
           message.id,
+          token,
         ).run();
       else
         await statement(
           env,
-          "UPDATE notifications SET attempts=attempts+?,error=?,next_attempt_at=? WHERE id=?",
+          "UPDATE notifications SET attempts=attempts+?,error=?,next_attempt_at=?,lease_token=NULL,lease_until=NULL WHERE id=? AND lease_token=?",
           result.error_code === 403 ? 6 : 1,
           String(result.error_code || "send_failed"),
           new Date(
             Date.now() + (result.parameters?.retry_after || 300) * 1000,
           ).toISOString(),
           message.id,
+          token,
         ).run();
     } catch {
       await statement(
         env,
-        "UPDATE notifications SET attempts=attempts+1,error='network',next_attempt_at=? WHERE id=?",
+        "UPDATE notifications SET attempts=attempts+1,error='network',next_attempt_at=?,lease_token=NULL,lease_until=NULL WHERE id=? AND lease_token=?",
         new Date(Date.now() + 300000).toISOString(),
         message.id,
+        token,
       ).run();
     }
   }
@@ -799,22 +741,16 @@ export async function scheduled(env: Env) {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     try {
-      if (new URL(request.url).pathname.startsWith("/api/"))
-        return await api(request, env);
-      const response = await env.ASSETS.fetch(request),
-        headers = new Headers(response.headers);
-      headers.set("X-Content-Type-Options", "nosniff");
-      headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-      headers.set(
-        "Content-Security-Policy",
-        "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org; base-uri 'self'; form-action 'self'; object-src 'none'",
-      );
-      return new Response(response.body, { status: response.status, headers });
+      return secureResponse(new URL(request.url).pathname.startsWith("/api/")
+        ? await api(request, env) : await env.ASSETS.fetch(request));
     } catch (error) {
       if (error instanceof HttpError)
         return json({ error: error.message }, error.status);
       const message = error instanceof Error ? error.message : "";
       const known: [string, string][] = [
+        ["ORDER_CLOSED", "Обмен уже закрыт. Обновите список."],
+        ["RESET_CLOSED", "Обнуление уже завершено или отменено. Обновите список."],
+        ["SETTINGS_CHANGED", "Настройки уже изменились. Обновите страницу перед сохранением."],
         ["MISSION_CHANGED", "Миссия изменилась. Откройте её ещё раз."],
         ["BEFORE_MISSION_START", "Этот ролик опубликован до старта миссии. Выберите более новый ролик."],
         ["WEEKLY_LIMIT", "Недельный лимит роликов уже исчерпан."],
