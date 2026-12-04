@@ -8,6 +8,14 @@ Telegram Mini App для миссий, видео, баллов и подарк�
 
 Текущий релиз: [v0.1.3 — Исправления безопасности](docs/releases/v0.1.3.md). [Отчёт проверки](docs/SECURITY_REVIEW.md).
 
+## Скачать отдельный пакет для переноса
+
+**[Скачать все файлы проекта одним ZIP — снимок handoff-2026-12-04](https://github.com/rabudllin-ux/foxford-ambassadors/archive/refs/tags/handoff-2026-12-04.zip).** Для скачивания из приватного репозитория нужен доступ GitHub. Архив можно отдельно передать разработчикам; после распаковки начните с этого README и [инструкции к пакету](docs/TRANSFER_PACKAGE.md).
+
+В архиве — Mini App, админка, сервер, фирменные материалы, миграции, тесты и вся документация, включая [план переноса на Telegram Serverless](docs/TELEGRAM_SERVERLESS.md). Рабочую базу участников и секреты передают отдельно по [руководству отдела](docs/HANDOFF.md). Для сохранения истории изменений используйте Git clone вместо ZIP.
+
+Чтобы собрать новый локальный пакет из сохранённого Git-коммита, выполните `npm run package:handoff`. В `handoff/` появятся ZIP, manifest с ревизией/списком файлов и SHA-256. Ссылка выше закреплена за снимком от 04.12.2026. Текущий код работает на Cloudflare; перенос на Telegram Serverless выполняется по гайду и требует реализации адаптера.
+
 ## Возможности
 
 - Кабинет с балансом, прогрессом топ-статуса, историей и FAQ.
@@ -44,6 +52,7 @@ npm run preview
 | npm run db:remote | Миграции выбранной удалённой базы |
 | npm run deploy | Сборка и публикация Worker с интерфейсом |
 | npm run configure:bot | Настройка токена и меню бота |
+| npm run package:handoff | Отдельный ZIP всех файлов коммита и manifest для передачи |
 
 После правок интерфейса для preview повторите npm run build. Команда npm run dev запускает только Vite.
 
@@ -77,6 +86,7 @@ Workflow Check проверяет изменения на Windows и Linux. Work
 ## Документация
 
 - [Передача и развёртывание](docs/HANDOFF.md)
+- [Отдельный ZIP и инструкция получателю](docs/TRANSFER_PACKAGE.md)
 - [Перенос на Telegram Serverless: гайд разработчику](docs/TELEGRAM_SERVERLESS.md)
 - [Работа администратора](docs/ADMIN_GUIDE.md)
 - [Текущий стенд и подключения](docs/DEPLOYMENT.md)

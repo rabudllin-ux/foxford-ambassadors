@@ -17,7 +17,8 @@
     "configure:bot": "node scripts/configure-bot.mjs",
     "check": "npm test && npm run build",
     "test:api": "node scripts/check-local.mjs",
-    "qa:url": "node scripts/qa-url.mjs"
+    "qa:url": "node scripts/qa-url.mjs",
+    "package:handoff": "node scripts/package-handoff.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
