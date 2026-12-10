@@ -27,8 +27,8 @@ function fixture(t: any) {
     const query = db.prepare(sql);
     let values: any[] = [];
     return {
-      bind(...args: any[]) { values=args; return this; },
-      async first() { return query.get(...values) || null; },
+      bind(...args: any[]) { values=args.map(v=>v instanceof ArrayBuffer ? new Uint8Array(v) : v); return this; },
+      async first() { const row:any=query.get(...values);if(row?.bytes instanceof Uint8Array)row.bytes=Array.from(row.bytes);return row || null; },
       async all() { return { results: query.all(...values) }; },
       async run() { return { meta: { changes: Number(query.run(...values).changes) } }; },
     };
@@ -81,6 +81,7 @@ test("spin requires the displayed cost, retries are once-only and foreign keys n
   const f=fixture(t);
   await f.call("/me",undefined,2);
   f.db.exec("UPDATE users SET points=1000 WHERE id='2'; UPDATE settings SET data=json_set(data,'$.wheel_enabled',json('true'))");
+  await f.call("/track",{track:"student"},2);
   assert.equal((await f.call("/spin",{},2)).status,400);
   assert.equal((await f.call("/spin",{expected_cost:0},2)).status,409);
   assert.equal((await f.call("/spin",{expected_cost:25},2)).status,409);
@@ -100,6 +101,7 @@ test("moderator cannot approve or settle their own submissions", async t => {
   const f=fixture(t);
   await f.call("/me",undefined,2);
   f.db.exec("UPDATE users SET role='moderator' WHERE id='2'");
+  await f.call("/track",{track:"student"},2);
   const submitted=await f.call("/submissions",{mission_id:"trend",url:"https://www.tiktok.com/@qa/video/123",published_at:new Date().toISOString(),confirmed:true},2);
   assert.equal(submitted.status,201);
   assert.equal((await f.call("/admin/review",{id:submitted.data.id,action:"approve"},2)).status,403);
@@ -111,6 +113,7 @@ test("concurrent spins cannot spend the same balance twice", async t => {
   const f=fixture(t);
   await f.call("/me",undefined,2);
   f.db.exec("UPDATE users SET points=1000 WHERE id='2'; UPDATE settings SET data=json_set(data,'$.wheel_enabled',json('true'),'$.spin_cost',1000)");
+  await f.call("/track",{track:"student"},2);
   const results=await Promise.all([f.call("/spin",{expected_cost:1000},2),f.call("/spin",{expected_cost:1000},2)]);
   assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
   assert.equal(f.row("SELECT count(*) n FROM operations WHERE kind='spin'").n,1);
@@ -186,4 +189,112 @@ test("overlapping notification workers acquire a single lease", async t => {
   assert.ok(f.row("SELECT sent_at FROM notifications").sent_at);
   await scheduled(f.env);
   assert.equal(calls,1);
+});
+
+const parentHeaders = {"X-Admin-Track":"parent"};
+async function addParentMission(f: any, id: string, proof_type="fact") {
+  const result=await f.call("/admin/missions",{id,title:id,description:"Выполните задание",difficulty:"simple",base:80,bonus1:0,bonus2:0,bonus3:0,active:true,position:0,proof_type,platforms:[]},1,randomUUID(),parentHeaders);
+  assert.equal(result.status,200,JSON.stringify(result.data));
+}
+test("one-time onboarding and owner track change preserve separate balances and legacy student history",async t=>{
+  const f=fixture(t);
+  assert.equal((await f.call("/me",undefined,2)).data.user.track_chosen,0);
+  assert.equal((await f.call("/spin",{expected_cost:50},2)).status,409);
+  assert.equal((await f.call("/track",{track:"parent"},2)).status,200);
+  assert.equal((await f.call("/track",{track:"student"},2)).status,409);
+  assert.equal((await f.call("/admin/track",{user_id:"2",track:"student",expected_track:"parent",reason:"Проверка"},2)).status,403);
+  f.db.exec("UPDATE users SET points=700,accepted=12,views=20000,top_at='2026-01-01' WHERE id='2'; UPDATE parent_wallets SET points=90 WHERE user_id='2'");
+  let me=(await f.call("/me",undefined,2)).data.user;
+  assert.equal(me.points,90);assert.equal(me.top_at,null);assert.equal(me.accepted,0);
+  assert.equal((await f.call("/admin/track",{user_id:"2",track:"student",expected_track:"parent",reason:"Исправление выбора"},1,randomUUID(),parentHeaders)).status,200);
+  me=(await f.call("/me",undefined,2)).data.user;
+  assert.equal(me.points,700);assert.equal(me.top_at,"2026-01-01");
+  assert.equal(f.row("SELECT points FROM parent_wallets WHERE user_id='2'").points,90);
+});
+
+test("parent tasks have no weekly limit; pending and accepted tasks cannot repeat, rejected tasks can",async t=>{
+  const f=fixture(t);await f.call("/track",{track:"parent"},2);
+  let firstId="";
+  for(let i=0;i<5;i++) {
+    await addParentMission(f,"parent-"+i);
+    const submission=await f.call("/submissions",{mission_id:"parent-"+i,comment:"Готово",confirmed:true},2);
+    assert.equal(submission.status,201,JSON.stringify(submission.data));if(!i)firstId=submission.data.id;
+  }
+  assert.equal((await f.call("/submissions",{mission_id:"parent-0",confirmed:true},2)).status,409);
+  assert.equal((await f.call("/admin/review",{id:firstId,action:"approve"})).status,404);
+  const key=randomUUID(),review={id:firstId,action:"approve"};
+  assert.equal((await f.call("/admin/review",review,1,key,parentHeaders)).status,200);
+  assert.equal((await f.call("/admin/review",review,1,key,parentHeaders)).status,200);
+  assert.equal(f.row("SELECT points FROM parent_wallets WHERE user_id='2'").points,80);
+  assert.equal(f.row("SELECT points FROM users WHERE id='2'").points,0);
+  assert.equal((await f.call("/submissions",{mission_id:"parent-0",confirmed:true},2)).status,409);
+  const other=f.row("SELECT id FROM submissions WHERE mission_id='parent-1'").id;
+  assert.equal((await f.call("/admin/review",{id:other,action:"reject",reason:"Исправьте скриншот"},1,randomUUID(),parentHeaders)).status,200);
+  assert.equal((await f.call("/submissions",{mission_id:"parent-1",confirmed:true},2)).status,201);
+  assert.equal((await f.call("/admin/views",{id:firstId,views:9999},1,randomUUID(),parentHeaders)).status,403);
+  const pub=(await f.call("/public",undefined,2)).data;
+  assert.equal(pub.track,"parent");assert.equal(pub.missions.length,5);assert.equal(pub.settings.weekly_limit,0);
+});
+
+test("student track keeps weekly quota and delayed payout while supporting multiple video platforms",async t=>{
+  const f=fixture(t);await f.call("/track",{track:"student"},2);
+  let id="";
+  for(let i=0;i<4;i++){
+    const r=await f.call("/submissions",{mission_id:"trend",url:"https://youtu.be/AAAAAAAAAA"+i,published_at:new Date().toISOString(),confirmed:true},2);
+    assert.equal(r.status,i<3?201:409,JSON.stringify(r.data));if(!i)id=r.data.id;
+  }
+  assert.equal((await f.call("/admin/review",{id,action:"approve"})).status,200);
+  assert.equal(f.row("SELECT points FROM users WHERE id='2'").points,0);
+  assert.equal((await f.call("/admin/views",{id,views:5000,sampled_at:new Date().toISOString(),evidence:"Проверено"})).status,409);
+  assert.equal(f.row("SELECT platform FROM submissions WHERE id='"+id+"'").platform,"youtube");
+});
+
+test("parent market and wheel spend only parent points; cross-track catalog access is rejected",async t=>{
+  const f=fixture(t);await f.call("/track",{track:"parent"},2);await f.call("/me");
+  f.db.exec("UPDATE users SET points=900 WHERE id='2'; UPDATE parent_wallets SET points=300 WHERE user_id='2'; UPDATE products SET stock=1 WHERE id='ozon'; INSERT INTO products(id,name,description,category,price,stock,track) VALUES('parent-gift','Подарок','Для родителей','certificate',100,1,'parent'); UPDATE parent_settings SET data=json_set(data,'$.wheel_enabled',json('true'))");
+  assert.equal((await f.call("/redeem",{product_id:"ozon",expected_price:500},2)).status,409);
+  const order=await f.call("/redeem",{product_id:"parent-gift",expected_price:100},2);
+  assert.equal(order.status,200,JSON.stringify(order.data));
+  assert.equal(f.row("SELECT points FROM parent_wallets WHERE user_id='2'").points,200);
+  assert.equal(f.row("SELECT points FROM users WHERE id='2'").points,900);
+  assert.equal((await f.call("/admin/orders",{id:order.data.id,status:"cancelled"})).status,404);
+  assert.equal((await f.call("/admin/orders",{id:order.data.id,status:"cancelled"},1,randomUUID(),parentHeaders)).status,200);
+  assert.equal(f.row("SELECT points FROM parent_wallets WHERE user_id='2'").points,300);
+  const spin=await f.call("/spin",{expected_cost:50},2);assert.equal(spin.status,200);
+  assert.equal(f.row("SELECT points FROM parent_wallets WHERE user_id='2'").points,250+spin.data.points);
+  assert.equal(f.row("SELECT points FROM users WHERE id='2'").points,900);
+  const student=(await f.call("/admin/overview")).data, parent=(await f.call("/admin/overview",undefined,1,randomUUID(),parentHeaders)).data;
+  assert.ok(student.all_products.every((p:any)=>p.track==='student'));assert.equal(parent.all_products.length,1);
+  const saved=await f.call("/admin/settings",{...parent.settings,notice:"Родителям",top_videos:1,top_views:1},1,randomUUID(),parentHeaders);
+  assert.equal(saved.status,200,JSON.stringify(saved.data));
+  assert.notEqual((await f.call("/admin/overview")).data.settings.notice,"Родителям");
+});
+
+test("screenshots are authenticated, owned, bounded and required only for the chosen parent mission",async t=>{
+  const f=fixture(t);await f.call("/track",{track:"parent"},2);await addParentMission(f,"screenshot-task","screenshot");
+  const png=Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0c0AAAAASUVORK5CYII=","base64"));
+  async function upload(bytes:Uint8Array,type="image/png") {
+    const r=await worker.fetch(new Request("https://club.test/api/attachments",{method:"POST",headers:{Authorization:auth(2),"Content-Type":type,"Idempotency-Key":randomUUID()},body:bytes}),f.env);
+    return {status:r.status,data:await r.json() as any};
+  }
+  assert.equal((await upload(new Uint8Array([1,2]),"image/svg+xml")).status,400);
+  assert.equal((await upload(new Uint8Array(1048577))).status,413);
+  const file=await upload(png);assert.equal(file.status,200,JSON.stringify(file.data));
+  const get=(id:number)=>worker.fetch(new Request("https://club.test/api/attachments/"+file.data.id,{headers:{Authorization:auth(id)}}),f.env);
+  assert.equal((await get(3)).status,404);assert.equal((await get(1)).status,404);
+  assert.equal((await f.call("/submissions",{mission_id:"screenshot-task",confirmed:true},2)).status,409);
+  await f.call("/track",{track:"parent"},3);
+  assert.equal((await f.call("/submissions",{mission_id:"screenshot-task",confirmed:true,attachment_id:file.data.id},3)).status,409);
+  assert.equal((await f.call("/submissions",{mission_id:"screenshot-task",confirmed:true,attachment_id:file.data.id},2)).status,201);
+  const response=await get(1);assert.equal(response.status,200);assert.equal(response.headers.get("Cache-Control"),"private, no-store");
+  assert.deepEqual(new Uint8Array(await response.arrayBuffer()),png);
+});
+
+test("student period reset cannot spend parent balances, restock parent gifts or notify parents",async t=>{
+  const f=fixture(t);await f.call("/me");await f.call("/track",{track:"parent"},2);
+  f.db.exec("UPDATE users SET points=500 WHERE id='2'; UPDATE parent_wallets SET points=600 WHERE user_id='2'; INSERT INTO products(id,name,description,category,price,stock,track) VALUES('parent-tech','Gift','','tech',100,1,'parent'); INSERT INTO reset_events VALUES('period','2020-01-01','2019-01-01','scheduled','{\"parent-tech\":5}')");
+  f.db.prepare("INSERT INTO operations(id,kind,actor,target,ref,data) VALUES('reset-test','reset','1','1','period','{}')").run();
+  assert.equal(f.row("SELECT points FROM parent_wallets WHERE user_id='2'").points,600);
+  assert.equal(f.row("SELECT stock FROM products WHERE id='parent-tech'").stock,1);
+  assert.equal(f.row("SELECT count(*) n FROM notifications WHERE user_id='2'").n,0);
 });

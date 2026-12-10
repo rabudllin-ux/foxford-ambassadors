@@ -10,6 +10,10 @@
     "owner": "Server-configured owner ID; never accept owner status from input"
   },
   "routes": [
+    { "method": "POST", "path": "/api/track", "endpoint": "chooseTrack", "role": "member", "note": "Once only; owner changes use adminTrackChange" },
+    { "method": "POST", "path": "/api/attachments", "endpoint": "uploadProof", "role": "member", "note": "Parent only; current transport is binary, max 1 MiB. Implement platform file transport separately." },
+    { "method": "GET", "path": "/api/attachments/:id", "endpoint": "getProof", "role": "member", "note": "Owner of file or reviewer of submitted proof; private binary response, not public URL" },
+    { "method": "POST", "path": "/api/admin/track", "endpoint": "adminTrackChange", "role": "owner", "note": "Expected old track required; balances are never transferred" },
     { "method": "GET", "path": "/api/public", "endpoint": "getCatalog", "role": "public" },
     { "method": "GET", "path": "/api/health", "endpoint": null, "role": "public", "note": "Define separate operator health check for the target platform" },
     { "method": "GET", "path": "/api/me", "endpoint": "getMe", "role": "member" },

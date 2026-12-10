@@ -13,6 +13,8 @@ try {
   const contract = JSON.parse(readFileSync(new URL("../migration/telegram-serverless/api-contract.json", import.meta.url), "utf8"));
   const server = readFileSync(new URL("../src/server/index.ts", import.meta.url), "utf8");
   const routes = [...server.matchAll(/method === "(GET|POST)" && path === "([^"]+)"/g)].map(m => `${m[1]} ${m[2]}`).sort();
+  if (server.includes('path.startsWith("/api/attachments/")')) routes.push("GET /api/attachments/:id");
+  routes.sort();
   assert.deepEqual(contract.routes.map(r => `${r.method} ${r.path}`).sort(), routes, "Update the route contract after API changes");
   const endpoints = contract.routes.map(r => r.endpoint).filter(Boolean);
   assert.equal(new Set(endpoints).size, endpoints.length, "Duplicate endpoint name");
@@ -39,7 +41,7 @@ try {
     for (const table of tables) {
       assert.deepEqual(restore.prepare(`SELECT * FROM ${ident(table.name)} ORDER BY rowid`).all(), seed[table.name]);
     }
-    for (const name of ["users", "submissions", "orders", "operations", "ledger", "referrals", "notifications", "reset_events"])
+    for (const name of ["users", "submissions", "orders", "operations", "ledger", "referrals", "notifications", "reset_events", "parent_wallets", "attachments"])
       assert.equal(seed[name].length, 0, `Unexpected personal or operational data: ${name}`);
   } finally { restore.close(); }
   const files = {

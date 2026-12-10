@@ -34,6 +34,7 @@ const anon = await fetch(base + "/api/admin/overview");
 assert.equal(anon.status, 401);
 assert.equal((await call("/admin/overview", undefined, memberId)).status, 403);
 const overview = await call("/admin/overview");
+assert.equal((await call("/track", {track:"student"},memberId)).status,200);
 assert.equal(overview.status, 200);
 assert.equal(overview.data.all_missions.length >= 5, true);
 const stamp = Date.now().toString();

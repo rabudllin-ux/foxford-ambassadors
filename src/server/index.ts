@@ -1,7 +1,9 @@
 import { verifyTelegram } from "./auth";
-import { HttpError, readJsonBody as body, secureResponse } from "./security";
+import { HttpError, readJsonBody as body, secureResponse, boundedBytes } from "./security";
 import {
   videoIdentity,
+  publicationIdentity,
+  publicationPlatforms,
   weekKey,
   validatePrizes,
   selectPrize,
@@ -36,8 +38,13 @@ const first = async (
 ): Promise<Row | null> => statement(env, sql, ...values).first<Row>();
 const rows = async (env: Env, sql: string, ...values: any[]): Promise<Row[]> =>
   (await statement(env, sql, ...values).all<Row>()).results;
-const settings = async (env: Env) => {
-  const row = (await first(env, "SELECT * FROM settings WHERE id=1"))!;
+type Track = "student" | "parent";
+function trackValue(value: unknown): Track {
+  if (value !== "student" && value !== "parent") fail("Выберите трек «Ученик» или «Родитель».");
+  return value as Track;
+}
+const settings = async (env: Env, track: Track = "student") => {
+  const row = (await first(env, track === "parent" ? "SELECT * FROM parent_settings WHERE id=1" : "SELECT * FROM settings WHERE id=1"))!;
   return { support_chat_url: "", ...JSON.parse(row.data), version: row.version };
 };
 const fail = (message: string, status = 400): never => {
@@ -97,8 +104,11 @@ async function userFor(request: Request, env: Env): Promise<Row> {
     "SELECT * FROM users WHERE id=?",
     user.id,
   ))!;
+  const wallet = current.track === "parent" ? await first(env, "SELECT points,free_spins,accepted FROM parent_wallets WHERE user_id=?", current.id) : null;
+  if (current.track === "parent" && !wallet) fail("Не удалось загрузить баланс трека. Обратитесь к администратору.",503);
   return {
     ...current,
+    ...(wallet && { ...wallet, views: 0, top_at: null }),
     role: user.id === env.OWNER_TELEGRAM_ID ? "admin" : current.role,
     owner: user.id === env.OWNER_TELEGRAM_ID,
   };
@@ -121,7 +131,9 @@ async function operation(
   target: string,
   ref: string,
   data: Row,
+  track: Track = user.track || "student",
 ) {
+  if (track === "parent" && kind !== "track_change") kind = "parent_" + kind;
   const id = keyFor(request);
   const existing = await first(env, "SELECT * FROM operations WHERE id=?", id);
   if (existing) {
@@ -130,6 +142,7 @@ async function operation(
       existing.kind !== kind ||
       existing.target !== target ||
       existing.ref !== ref
+      || existing.track !== track
     )
       fail("Этот ключ уже использован для другой операции.", 409);
     return { id, ...JSON.parse(existing.data) };
@@ -137,13 +150,14 @@ async function operation(
   try {
     await statement(
       env,
-      "INSERT INTO operations(id,kind,actor,target,ref,data) VALUES(?,?,?,?,?,?)",
+      "INSERT INTO operations(id,kind,actor,target,ref,data,track) VALUES(?,?,?,?,?,?,?)",
       id,
       kind,
       user.id,
       target,
       ref,
       JSON.stringify(data),
+      track,
     ).run();
   } catch (error) {
     // Concurrent identical retries can lose the insert race; return the committed result.
@@ -153,24 +167,25 @@ async function operation(
       saved.actor === user.id &&
       saved.kind === kind &&
       saved.target === target &&
-      saved.ref === ref
+      saved.ref === ref && saved.track === track
     )
       return { id, ...JSON.parse(saved.data) };
     throw error;
   }
   return { id, ...data };
 }
-async function publicData(env: Env) {
+async function publicData(env: Env, track: Track = "student") {
   return {
+    track,
     missions: await rows(
       env,
-      "SELECT * FROM missions WHERE active=1 ORDER BY position,id",
+      "SELECT * FROM missions WHERE active=1 AND track=? ORDER BY position,id", track,
     ),
     products: await rows(
       env,
-      "SELECT * FROM products WHERE active=1 ORDER BY price,id",
+      "SELECT * FROM products WHERE active=1 AND track=? ORDER BY price,id", track,
     ),
-    settings: await settings(env),
+    settings: await settings(env, track),
     bot_username: env.BOT_USERNAME || "",
     telegram_ready: Boolean(env.BOT_TOKEN),
   };
@@ -179,30 +194,31 @@ async function me(env: Env, user: Row) {
   return {
     user,
     video_counts: await first(env,
-      "SELECT count(CASE WHEN status='pending' THEN 1 END) AS pending, count(CASE WHEN status='rejected' THEN 1 END) AS rejected FROM submissions WHERE user_id=?",
-      user.id,
+      "SELECT count(CASE WHEN status='pending' THEN 1 END) AS pending, count(CASE WHEN status='rejected' THEN 1 END) AS rejected FROM submissions WHERE user_id=? AND track=?",
+      user.id,user.track,
     ),
     submissions: await rows(
       env,
-      "SELECT * FROM submissions WHERE user_id=? ORDER BY created_at DESC LIMIT 100",
-      user.id,
+      "SELECT * FROM submissions WHERE user_id=? AND track=? ORDER BY created_at DESC LIMIT 100",
+      user.id,user.track,
     ),
     orders: await rows(
       env,
-      "SELECT * FROM orders WHERE user_id=? ORDER BY created_at DESC LIMIT 100",
-      user.id,
+      "SELECT * FROM orders WHERE user_id=? AND track=? ORDER BY created_at DESC LIMIT 100",
+      user.id,user.track,
     ),
     ledger: await rows(
       env,
-      "SELECT * FROM ledger WHERE user_id=? ORDER BY id DESC LIMIT 100",
-      user.id,
+      "SELECT * FROM ledger WHERE user_id=? AND track=? ORDER BY id DESC LIMIT 100",
+      user.id,user.track,
     ),
-    referrals: await first(
+    referrals: user.track === "parent" ? {count:0} : await first(
       env,
       "SELECT count(*) AS count FROM referrals WHERE inviter=?",
       user.id,
     ),
-    reset: await first(
+    completed_missions: await rows(env,"SELECT DISTINCT mission_id FROM submissions WHERE user_id=? AND track=? AND status IN('pending','approved')",user.id,user.track),
+    reset: user.track === "parent" ? null : await first(
       env,
       "SELECT * FROM reset_events WHERE status='scheduled'",
     ),
@@ -218,24 +234,62 @@ async function api(request: Request, env: Env): Promise<Response> {
   )
     fail("Недопустимый источник запроса.", 403);
   if (method === "GET" && path === "/api/public")
-    return json(await publicData(env));
+    return json(await publicData(env, request.headers.has("Authorization") ? (await userFor(request,env)).track : "student"));
   if (method === "GET" && path === "/api/health")
     return json({
       ok: Boolean(await first(env, "SELECT id FROM settings WHERE id=1")),
       telegram_ready: Boolean(env.BOT_TOKEN),
     });
   const user = await userFor(request, env);
+  const adminTrack = path.startsWith("/api/admin/") ? trackValue(request.headers.get("X-Admin-Track") || "student") : user.track;
   if (method === "GET" && path === "/api/me") return json(await me(env, user));
+  if (method === "POST" && path === "/api/track") {
+    const b = await body(request), track = trackValue(b.track);
+    await statement(env,"UPDATE users SET track=?,track_chosen=1,inviter=CASE WHEN inviter IN(SELECT id FROM users WHERE track=?) THEN inviter ELSE NULL END WHERE id=? AND track_chosen=0",track,track,user.id).run();
+    const saved = await first(env,"SELECT track FROM users WHERE id=?",user.id);
+    if (saved?.track !== track) fail("Трек уже выбран. Для смены обратитесь к администратору.",409);
+    return json({ok:true});
+  }
+  if (method === "POST" && !path.startsWith("/api/admin/") && !user.track_chosen)
+    fail("Сначала выберите трек в личном кабинете.",409);
+  if (method === "POST" && path === "/api/attachments") {
+    if (user.track !== "parent") fail("Скриншоты доступны в родительском треке.",403);
+    const bytes = await boundedBytes(request,1048576), mime = request.headers.get("Content-Type") || "";
+    const png = bytes.length > 8 && [137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v);
+    const jpeg = bytes.length > 3 && bytes[0]===255 && bytes[1]===216 && bytes[2]===255;
+    const webp = bytes.length > 12 && new TextDecoder().decode(bytes.slice(0,4))==="RIFF" && new TextDecoder().decode(bytes.slice(8,12))==="WEBP";
+    if (!(mime === "image/png" && png || mime === "image/jpeg" && jpeg || mime === "image/webp" && webp)) fail("Можно загрузить PNG, JPEG или WebP до 1 МБ.");
+    const quota = await first(env,"SELECT count(*) AS n FROM attachments WHERE user_id=? AND created_at>=strftime('%Y-%m-%dT00:00:00.000Z','now')",user.id);
+    if (quota!.n >= 30) fail("На сегодня лимит загрузок исчерпан. Попробуйте завтра.",429);
+    const id = keyFor(request);
+    const old = await first(env,"SELECT user_id FROM attachments WHERE id=?",id);
+    if (old && old.user_id !== user.id) fail("Ключ файла уже использован.",409);
+    if (!old) await statement(env,"INSERT INTO attachments(id,user_id,track,mime,size,bytes) VALUES(?,?,'parent',?,?,?)",id,user.id,mime,bytes.length,bytes.buffer).run().catch(error=>{
+      if (String(error).includes("UPLOAD_LIMIT")) fail("На сегодня лимит загрузок исчерпан.",429);
+      throw error;
+    });
+    return json({id});
+  }
+  if (method === "GET" && path.startsWith("/api/attachments/")) {
+    const id = path.slice("/api/attachments/".length);
+    const file = await first(env,"SELECT * FROM attachments WHERE id=?",id);
+    if (!file || (file.user_id !== user.id && (! ["moderator","admin"].includes(user.role) || !await first(env,"SELECT id FROM submissions WHERE attachment_id=?",id)))) fail("Скриншот недоступен.",404);
+    const stored = file!.bytes;
+    const bytes = stored instanceof ArrayBuffer ? new Uint8Array(stored) : ArrayBuffer.isView(stored) ? new Uint8Array(stored.buffer,stored.byteOffset,stored.byteLength) : Array.isArray(stored) ? Uint8Array.from(stored) : null;
+    if (!bytes || bytes.byteLength !== file!.size) return fail("Не удалось прочитать скриншот.",500);
+    return new Response(bytes.buffer as ArrayBuffer,{headers:{"Content-Type":file!.mime,"Cache-Control":"private, no-store","Content-Disposition":"inline"}});
+  }
   if (method === "POST" && path === "/api/submissions") {
     const b = await body(request),
       id = keyFor(request),
-      normalized = videoIdentity(textField(b.url, "Ссылка", 2000));
+      normalized = b.url ? publicationIdentity(textField(b.url, "Ссылка", 2000)) : null;
     async function alreadySubmitted() {
       const existing = await first(env, "SELECT * FROM submissions WHERE id=?", id);
       if (!existing) return false;
       if (
         existing.user_id !== user.id ||
-        existing.video_key.replace(/^tiktok:0+/, "tiktok:") !== normalized.key ||
+        (user.track === "student" && normalized && existing.video_key.replace(/^tiktok:0+/, "tiktok:") !== normalized.key) ||
+        (user.track === "parent" && (existing.url !== (normalized?.url || "") || existing.comment !== (b.comment || "").trim() || (existing.attachment_id || null) !== (b.attachment_id || null))) || existing.track !== user.track ||
         existing.mission_id !== b.mission_id
       )
         fail("Ключ заявки уже использован.", 409);
@@ -244,11 +298,14 @@ async function api(request: Request, env: Env): Promise<Response> {
     if (await alreadySubmitted()) return json({ id });
     const mission = await first(
       env,
-      "SELECT * FROM missions WHERE id=? AND active=1",
-      String(b.mission_id),
+      "SELECT * FROM missions WHERE id=? AND active=1 AND track=?",
+      String(b.mission_id),user.track,
     );
     if (!mission) fail("Миссия больше не доступна.", 404);
-    const published = new Date(String(b.published_at));
+    if (mission!.proof_type === "link" && !normalized) fail("Добавьте ссылку на публикацию.");
+    const allowed = JSON.parse(mission!.platforms);
+    if (normalized && allowed.length && !allowed.includes(normalized.platform)) fail("Эта платформа не подходит для выбранной миссии.");
+    const published = user.track === "parent" ? new Date() : new Date(String(b.published_at));
     if (
       !Number.isFinite(published.getTime()) ||
       published.getTime() > Date.now() ||
@@ -260,7 +317,7 @@ async function api(request: Request, env: Env): Promise<Response> {
     if (b.confirmed !== true) fail("Подтвердите выполнение требований миссии.");
     await statement(
       env,
-      "INSERT INTO submissions(id,user_id,mission_id,mission_title,mission_version,base,bonus1,bonus2,bonus3,video_key,url,published_at,week,due_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+      "INSERT INTO submissions(id,user_id,mission_id,mission_title,mission_version,base,bonus1,bonus2,bonus3,video_key,url,published_at,week,due_at,track,platform,comment,attachment_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
       id,
       user.id,
       mission!.id,
@@ -270,11 +327,13 @@ async function api(request: Request, env: Env): Promise<Response> {
       mission!.bonus1,
       mission!.bonus2,
       mission!.bonus3,
-      normalized.key,
-      normalized.url,
+      user.track === "parent" ? "parent:"+id : normalized!.key,
+      normalized?.url || "",
       published.toISOString(),
       weekKey(published),
       new Date(published.getTime() + 14 * 86400_000).toISOString(),
+      user.track, normalized?.platform || "fact", textField(b.comment || "", "Комментарий", 2000,0),
+      b.attachment_id ? textField(b.attachment_id,"Скриншот",80) : null,
     ).run().catch(async (error) => {
       if (!(await alreadySubmitted())) throw error;
     });
@@ -295,7 +354,7 @@ async function api(request: Request, env: Env): Promise<Response> {
     );
   }
   if (method === "POST" && path === "/api/spin") {
-    const config = await settings(env),
+    const config = await settings(env,user.track),
       cached = await first(
         env,
         "SELECT * FROM operations WHERE id=?",
@@ -326,43 +385,44 @@ async function api(request: Request, env: Env): Promise<Response> {
   }
   if (!path.startsWith("/api/admin/")) fail("Не найдено.", 404);
   admin(user);
+  user.track = adminTrack;
   if (method === "GET" && path === "/api/admin/overview") {
     // Reviewers need videos and review history, never certificate codes or wallets.
     const owner = Boolean(user.owner);
     return json({
-      ...(await publicData(env)),
+      ...(await publicData(env,adminTrack)),
       all_missions: await rows(
         env,
-        "SELECT * FROM missions ORDER BY position,id",
+        "SELECT * FROM missions WHERE track=? ORDER BY position,id",adminTrack,
       ),
-      all_products: owner ? await rows(env, "SELECT * FROM products ORDER BY price,id") : [],
+      all_products: owner ? await rows(env, "SELECT * FROM products WHERE track=? ORDER BY price,id",adminTrack) : [],
       users: owner ? await rows(
         env,
-        "SELECT * FROM users ORDER BY created_at DESC LIMIT 200",
+        adminTrack === "parent" ? "SELECT u.*,w.points,w.free_spins,w.accepted,0 AS views,NULL AS top_at FROM users u JOIN parent_wallets w ON w.user_id=u.id WHERE u.track='parent' ORDER BY u.created_at DESC LIMIT 200" : "SELECT * FROM users WHERE track='student' ORDER BY created_at DESC LIMIT 200",
       ) : [],
       submissions: await rows(
         env,
-        `SELECT s.*, u.name AS user_name FROM submissions s JOIN users u ON u.id=s.user_id
+        `SELECT s.*, u.name AS user_name FROM submissions s JOIN users u ON u.id=s.user_id WHERE s.track=?
          ORDER BY CASE WHEN s.status='pending' OR (s.status='approved' AND s.views IS NULL AND s.payout_due_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now')) THEN 0 ELSE 1 END,
            CASE WHEN s.status='pending' THEN s.created_at WHEN s.status='approved' AND s.views IS NULL THEN s.payout_due_at END ASC,
-           s.created_at DESC LIMIT 200`,
+           s.created_at DESC LIMIT 200`,adminTrack,
       ),
       orders: owner ? await rows(
         env,
-        "SELECT o.*,u.name AS user_name FROM orders o JOIN users u ON u.id=o.user_id ORDER BY o.created_at DESC LIMIT 200",
+        "SELECT o.*,u.name AS user_name FROM orders o JOIN users u ON u.id=o.user_id WHERE o.track=? ORDER BY o.created_at DESC LIMIT 200",adminTrack,
       ) : [],
       operations: await rows(
         env,
-        owner ? "SELECT id,kind,actor,target,ref,created_at FROM operations ORDER BY created_at DESC LIMIT 100"
-          : "SELECT id,kind,actor,target,ref,created_at FROM operations WHERE kind IN ('approve','reject','views') ORDER BY created_at DESC LIMIT 100",
+        owner ? "SELECT id,kind,actor,target,ref,created_at FROM operations WHERE track=? ORDER BY created_at DESC LIMIT 100"
+          : "SELECT id,kind,actor,target,ref,created_at FROM operations WHERE track=? AND kind IN ('approve','reject','views','parent_approve','parent_reject') ORDER BY created_at DESC LIMIT 100",adminTrack,
       ),
-      reset_events: owner ? await rows(
+      reset_events: owner && adminTrack === "student" ? await rows(
         env,
         "SELECT * FROM reset_events ORDER BY due_at DESC LIMIT 20",
       ) : [],
       totals: owner ? await first(
         env,
-        "SELECT count(*) AS users,sum(points) AS points,sum(accepted) AS accepted,sum(views) AS views FROM users",
+        adminTrack === "parent" ? "SELECT count(*) AS users,sum(w.points) AS points,sum(w.accepted) AS accepted,0 AS views FROM users u JOIN parent_wallets w ON w.user_id=u.id WHERE u.track='parent'" : "SELECT count(*) AS users,sum(points) AS points,sum(accepted) AS accepted,sum(views) AS views FROM users WHERE track='student'",
       ) : { users: 0, points: 0, accepted: 0, views: 0 },
     });
   }
@@ -370,13 +430,13 @@ async function api(request: Request, env: Env): Promise<Response> {
   if (method === "POST" && path === "/api/admin/review") {
     const submission = await first(
       env,
-      "SELECT * FROM submissions WHERE id=?",
-      String(b.id),
+      "SELECT * FROM submissions WHERE id=? AND track=?",
+      String(b.id),adminTrack,
     );
     if (!submission) fail("Заявка не найдена.", 404);
     if (!user.owner && submission!.user_id === user.id)
       fail("Свою работу должен проверить другой администратор.", 403);
-    const config = await settings(env);
+    const config = await settings(env,adminTrack);
     if (!["approve", "reject"].includes(b.action))
       fail("Некорректное действие.");
     return json(
@@ -398,9 +458,10 @@ async function api(request: Request, env: Env): Promise<Response> {
     );
   }
   if (method === "POST" && path === "/api/admin/views") {
+    if (adminTrack !== "student") fail("В родительском треке нет бонусов за просмотры.",403);
     const submission = await first(
       env,
-      "SELECT * FROM submissions WHERE id=?",
+      "SELECT * FROM submissions WHERE id=? AND track='student'",
       String(b.id),
     );
     if (!submission) fail("Заявка не найдена.", 404);
@@ -431,46 +492,63 @@ async function api(request: Request, env: Env): Promise<Response> {
     );
   }
   admin(user, true);
+  if (method === "POST" && path === "/api/admin/track") {
+    const target = textField(b.user_id,"Участник",40), track = trackValue(b.track);
+    const current = await first(env,"SELECT track FROM users WHERE id=?",target);
+    if (!current) fail("Участник не найден.",404);
+    return json(await operation(env,request,user,"track_change",target,"track",{track,expected_track:trackValue(b.expected_track),reason:textField(b.reason,"Причина смены",1000,3)},adminTrack));
+  }
   if (method === "POST" && path === "/api/admin/missions") {
     const id = b.id ? textField(b.id, "ID", 80) : keyFor(request);
+    const old = await first(env,"SELECT track FROM missions WHERE id=?",id);
+    if (old && old.track !== adminTrack) fail("Миссия относится к другому треку.",409);
+    const proof = adminTrack === "student" ? "link" : b.proof_type || "fact";
+    if (!["link","fact","screenshot"].includes(proof)) fail("Выберите подтверждение выполнения.");
+    let platforms: any;
+    try { platforms = b.platforms === undefined ? [] : typeof b.platforms === "string" ? JSON.parse(b.platforms) : b.platforms; }
+    catch { fail("Проверьте платформы миссии."); }
+    if (!Array.isArray(platforms) || platforms.some((p: any) => !publicationPlatforms.includes(p))) fail("Проверьте платформы миссии.");
     if (!["simple", "complex"].includes(b.difficulty))
       fail("Выберите сложность.");
     await env.DB.batch([
       statement(
         env,
-        `INSERT INTO missions(id,title,description,difficulty,base,bonus1,bonus2,bonus3,active,position) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,description=excluded.description,difficulty=excluded.difficulty,base=excluded.base,bonus1=excluded.bonus1,bonus2=excluded.bonus2,bonus3=excluded.bonus3,active=excluded.active,position=excluded.position,version=missions.version+1`,
+        `INSERT INTO missions(id,title,description,difficulty,base,bonus1,bonus2,bonus3,active,position,track,proof_type,platforms) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,description=excluded.description,difficulty=excluded.difficulty,base=excluded.base,bonus1=excluded.bonus1,bonus2=excluded.bonus2,bonus3=excluded.bonus3,active=excluded.active,position=excluded.position,proof_type=excluded.proof_type,platforms=excluded.platforms,version=missions.version+1`,
         id,
         textField(b.title, "Название", 150),
         textField(b.description, "Описание", 12000),
         b.difficulty,
         integer(b.base, "Награда"),
-        integer(b.bonus1, "Бонус 500"),
-        integer(b.bonus2, "Бонус 2000"),
-        integer(b.bonus3, "Бонус 5000"),
+        adminTrack === "parent" ? 0 : integer(b.bonus1, "Бонус 500"),
+        adminTrack === "parent" ? 0 : integer(b.bonus2, "Бонус 2000"),
+        adminTrack === "parent" ? 0 : integer(b.bonus3, "Бонус 5000"),
         b.active ? 1 : 0,
         integer(b.position, "Порядок", 0, 1000),
+        adminTrack,proof,JSON.stringify(platforms),
       ),
       statement(
         env,
-        "INSERT INTO operations(id,kind,actor,target,ref,data) VALUES(?,?,?,?,?,?)",
+        "INSERT INTO operations(id,kind,actor,target,ref,data,track) VALUES(?,?,?,?,?,?,?)",
         crypto.randomUUID(),
-        "mission_update",
+        adminTrack === "parent" ? "parent_mission_update" : "mission_update",
         user.id,
         user.id,
         id,
-        "{}",
+        "{}",adminTrack,
       ),
     ]);
     return json({ id });
   }
   if (method === "POST" && path === "/api/admin/products") {
     const id = b.id ? textField(b.id, "ID", 80) : keyFor(request);
+    const old = await first(env,"SELECT track FROM products WHERE id=?",id);
+    if (old && old.track !== adminTrack) fail("Подарок относится к другому треку.",409);
     if (!["certificate", "tech"].includes(b.category))
       fail("Выберите категорию.");
     const changes = await env.DB.batch([
       statement(
         env,
-        `INSERT INTO products(id,name,description,category,price,stock,min_videos,requires_top,active) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,category=excluded.category,price=excluded.price,stock=excluded.stock,min_videos=excluded.min_videos,requires_top=excluded.requires_top,active=excluded.active,version=products.version+1 WHERE products.version=?`,
+        `INSERT INTO products(id,name,description,category,price,stock,min_videos,requires_top,active,track) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,category=excluded.category,price=excluded.price,stock=excluded.stock,min_videos=excluded.min_videos,requires_top=excluded.requires_top,active=excluded.active,version=products.version+1 WHERE products.version=?`,
         id,
         textField(b.name, "Название", 150),
         textField(b.description || "", "Описание", 2000, 0),
@@ -478,19 +556,20 @@ async function api(request: Request, env: Env): Promise<Response> {
         integer(b.price, "Цена", 1),
         integer(b.stock, "Остаток"),
         integer(b.min_videos, "Минимум роликов", 0, 1000),
-        b.requires_top ? 1 : 0,
+        adminTrack === "student" && b.requires_top ? 1 : 0,
         b.active ? 1 : 0,
+        adminTrack,
         Number(b.version || 0),
       ),
       statement(
         env,
-        "INSERT INTO operations(id,kind,actor,target,ref,data) VALUES(?,?,?,?,?,?)",
+        "INSERT INTO operations(id,kind,actor,target,ref,data,track) VALUES(?,?,?,?,?,?,?)",
         crypto.randomUUID(),
-        "product_update",
+        adminTrack === "parent" ? "parent_product_update" : "product_update",
         user.id,
         user.id,
         id,
-        "{}",
+        "{}",adminTrack,
       ),
     ]);
     if (!changes[0].meta.changes)
@@ -511,7 +590,7 @@ async function api(request: Request, env: Env): Promise<Response> {
       }
     }
     const config = {
-      weekly_limit: integer(b.weekly_limit, "Лимит роликов", 1, 100),
+      weekly_limit: adminTrack === "parent" ? 0 : integer(b.weekly_limit, "Лимит роликов", 1, 100),
       top_videos: integer(b.top_videos, "Ролики для статуса", 1, 10000),
       top_views: integer(b.top_views, "Просмотры для статуса", 1, 1e9),
       referral_bonus: integer(b.referral_bonus, "За друга"),
@@ -523,7 +602,7 @@ async function api(request: Request, env: Env): Promise<Response> {
         100,
       ),
       wheel_enabled: Boolean(b.wheel_enabled),
-      referral_enabled: Boolean(b.referral_enabled),
+      referral_enabled: adminTrack === "student" && Boolean(b.referral_enabled),
       wheel_prizes: validatePrizes(b.wheel_prizes),
       notice: textField(b.notice || "", "Объявление", 1000, 0),
       ...(chat !== undefined && { support_chat_url: chat }),
@@ -535,7 +614,7 @@ async function api(request: Request, env: Env): Promise<Response> {
   }
   if (method === "POST" && path === "/api/admin/adjust") {
     if (
-      !(await first(env, "SELECT id FROM users WHERE id=?", String(b.user_id)))
+      !(await first(env, "SELECT id FROM users WHERE id=? AND track=?", String(b.user_id),adminTrack))
     )
       fail("Участник не найден.", 404);
     if (!["points", "bonuses", "free_spins"].includes(b.currency))
@@ -559,8 +638,8 @@ async function api(request: Request, env: Env): Promise<Response> {
   if (method === "POST" && path === "/api/admin/orders") {
     const order = await first(
       env,
-      "SELECT * FROM orders WHERE id=?",
-      String(b.id),
+      "SELECT * FROM orders WHERE id=? AND track=?",
+      String(b.id),adminTrack,
     );
     if (!order) fail("Обмен не найден.", 404);
     if (b.status === "cancelled")
@@ -589,6 +668,7 @@ async function api(request: Request, env: Env): Promise<Response> {
     return json({ ok: true });
   }
   if (method === "POST" && path === "/api/admin/resets") {
+    if (adminTrack !== "student") fail("Периоды техники доступны только ученическому треку.",403);
     const due = new Date(String(b.due_at));
     if (
       !Number.isFinite(due.getTime()) ||
@@ -602,7 +682,7 @@ async function api(request: Request, env: Env): Promise<Response> {
       if (
         !(await first(
           env,
-          "SELECT id FROM products WHERE id=? AND category='tech'",
+          "SELECT id FROM products WHERE id=? AND category='tech' AND track='student'",
           id,
         ))
       )
@@ -622,7 +702,7 @@ async function api(request: Request, env: Env): Promise<Response> {
       ),
       statement(
         env,
-        "INSERT INTO notifications(user_id,text) SELECT id,? FROM users",
+        "INSERT INTO notifications(user_id,text) SELECT id,? FROM users WHERE track='student'",
         `Баллы для маркета будут обнулены ${due.toLocaleString("ru-RU", { timeZone: "Europe/Moscow" })} МСК. Успейте обменять их. Статус и прогресс сохранятся.`,
       ),
       statement(
@@ -639,12 +719,14 @@ async function api(request: Request, env: Env): Promise<Response> {
     return json({ id });
   }
   if (method === "POST" && path === "/api/admin/resets/cancel") {
+    if (adminTrack !== "student") fail("Периоды техники доступны только ученическому треку.",403);
     await operation(env, request, user, "reset_cancel", user.id, textField(b.id, "Обнуление", 80), { atomic: 1 });
     return json({ ok: true });
   }
   return fail("Не найдено.", 404);
 }
 export async function scheduled(env: Env) {
+  await statement(env,"DELETE FROM attachments WHERE created_at<strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 day') AND id NOT IN(SELECT attachment_id FROM submissions WHERE attachment_id IS NOT NULL)").run();
   const owner =
     env.OWNER_TELEGRAM_ID &&
     (await first(
@@ -748,6 +830,13 @@ export default {
         return json({ error: error.message }, error.status);
       const message = error instanceof Error ? error.message : "";
       const known: [string, string][] = [
+        ["TRACK_CHANGED", "Трек изменился. Обновите приложение и повторите действие."],
+        ["TRACK_IMMUTABLE", "Нельзя переносить миссию или подарок между треками. Создайте отдельную карточку."],
+        ["MISSION_ALREADY_SUBMITTED", "Эта миссия уже на проверке или выполнена. После отказа можно отправить исправление."],
+        ["parent_mission_once", "Миссия уже на проверке или принята."],
+        ["submissions.user_id, submissions.mission_id", "Миссия уже на проверке или принята."],
+        ["ATTACHMENT_INVALID", "Скриншот недоступен или принадлежит другому участнику."],
+        ["ATTACHMENT_REQUIRED", "Для этого задания нужен скриншот."],
         ["ORDER_CLOSED", "Обмен уже закрыт. Обновите список."],
         ["RESET_CLOSED", "Обнуление уже завершено или отменено. Обновите список."],
         ["SETTINGS_CHANGED", "Настройки уже изменились. Обновите страницу перед сохранением."],

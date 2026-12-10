@@ -32,6 +32,10 @@
     {
       "name": "0008_security_atomic_updates.sql",
       "sha256": "479f1c2e0ee2ee0db285e94b144ba659885dcb4ba067163f3ff66d46f59e4b14"
+    },
+    {
+      "name": "0009_parent_student_tracks.sql",
+      "sha256": "2053afba5f7af0ca003c44d383e5f5dc85a95c63a46eb6bfe6e380dc9370917b"
     }
   ],
   "seed_mission_start_reference": "2026-11-27T00:00:00.000Z",
@@ -164,6 +168,22 @@
           "notnull": 1,
           "dflt_value": "strftime('%Y-%m-%dT%H:%M:%fZ','now')",
           "pk": 0
+        },
+        {
+          "cid": 12,
+          "name": "track",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "'student'",
+          "pk": 0
+        },
+        {
+          "cid": 13,
+          "name": "track_chosen",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": "0",
+          "pk": 0
         }
       ],
       "seed_rows": 0
@@ -265,6 +285,30 @@
           "type": "TEXT",
           "notnull": 0,
           "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 12,
+          "name": "track",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "'student'",
+          "pk": 0
+        },
+        {
+          "cid": 13,
+          "name": "proof_type",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "'link'",
+          "pk": 0
+        },
+        {
+          "cid": 14,
+          "name": "platforms",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "'[]'",
           "pk": 0
         }
       ],
@@ -480,6 +524,38 @@
           "notnull": 0,
           "dflt_value": null,
           "pk": 0
+        },
+        {
+          "cid": 26,
+          "name": "track",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "'student'",
+          "pk": 0
+        },
+        {
+          "cid": 27,
+          "name": "platform",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "'tiktok'",
+          "pk": 0
+        },
+        {
+          "cid": 28,
+          "name": "comment",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "cid": 29,
+          "name": "attachment_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
         }
       ],
       "seed_rows": 0
@@ -566,6 +642,14 @@
           "notnull": 1,
           "dflt_value": "1",
           "pk": 0
+        },
+        {
+          "cid": 10,
+          "name": "track",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "'student'",
+          "pk": 0
         }
       ],
       "seed_rows": 4
@@ -636,6 +720,14 @@
           "notnull": 1,
           "dflt_value": "strftime('%Y-%m-%dT%H:%M:%fZ','now')",
           "pk": 0
+        },
+        {
+          "cid": 8,
+          "name": "track",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "'student'",
+          "pk": 0
         }
       ],
       "seed_rows": 0
@@ -698,6 +790,14 @@
           "notnull": 1,
           "dflt_value": "strftime('%Y-%m-%dT%H:%M:%fZ','now')",
           "pk": 0
+        },
+        {
+          "cid": 7,
+          "name": "track",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "'student'",
+          "pk": 0
         }
       ],
       "seed_rows": 0
@@ -759,6 +859,14 @@
           "type": "TEXT",
           "notnull": 1,
           "dflt_value": "strftime('%Y-%m-%dT%H:%M:%fZ','now')",
+          "pk": 0
+        },
+        {
+          "cid": 7,
+          "name": "track",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "'student'",
           "pk": 0
         }
       ],
@@ -917,27 +1025,171 @@
         }
       ],
       "seed_rows": 0
+    },
+    {
+      "name": "parent_wallets",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "user_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "points",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "free_spins",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "accepted",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": "0",
+          "pk": 0
+        }
+      ],
+      "seed_rows": 0
+    },
+    {
+      "name": "parent_settings",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "version",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": "1",
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "data",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        }
+      ],
+      "seed_rows": 1
+    },
+    {
+      "name": "attachments",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "user_id",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "track",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "mime",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "size",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "bytes",
+          "type": "BLOB",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 6,
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "strftime('%Y-%m-%dT%H:%M:%fZ','now')",
+          "pk": 0
+        }
+      ],
+      "seed_rows": 0
     }
   ],
   "triggers": [
-    "submission_limit",
     "top_status",
     "redeem_prize",
     "cancel_order",
-    "reset_points",
     "inventory_version",
     "wheel_spin",
     "adjust_balance",
     "start_new_mission",
     "start_draft_mission",
-    "check_submission_mission",
     "check_legacy_video",
     "award_approve",
     "award_reject",
     "award_views",
     "confirm_exchange_price",
     "update_order_atomically",
-    "cancel_reset_atomically",
-    "update_settings_atomically"
+    "update_settings_atomically",
+    "new_parent_wallet",
+    "attachment_quota",
+    "submission_limit",
+    "check_submission_mission",
+    "immutable_mission_track",
+    "immutable_product_track",
+    "operation_track_guard",
+    "switch_user_track",
+    "parent_approve",
+    "parent_reject",
+    "parent_redeem",
+    "parent_cancel_order",
+    "parent_order_update",
+    "parent_adjust",
+    "parent_spin",
+    "parent_settings_update",
+    "reset_points",
+    "cancel_reset_atomically"
   ]
 }

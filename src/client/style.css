@@ -2526,3 +2526,5 @@ hr {
   .mobile-nav button { flex: 1 1 0; min-width: 0; padding-inline: 2px; }
   .page-title { margin: 0 0 20px; padding: 20px; }
 }
+/* Student and parent tracks share the brand, never a wallet. */
+.onboarding{max-width:680px;margin:6vh auto;padding:32px}.track-options,.track-tabs{display:flex;gap:12px;flex-wrap:wrap;margin:20px 0}.track-options>button{flex:1;min-width:220px;padding:24px;text-align:left;display:grid;gap:12px}.track-options strong{font-size:24px}.track-options span{font-size:15px;font-weight:400}.track-badge{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 20px}.track-badge small{width:100%;color:#777}.proof-image{display:block;max-width:100%;max-height:240px;object-fit:contain;border-radius:12px;margin:12px 0}.platform-options{display:flex;flex-wrap:wrap;gap:12px}.platform-options label{display:flex;align-items:center;gap:6px}.platform-options input{width:auto}.mobile-nav:has(>button:nth-child(4):last-child){grid-template-columns:repeat(4,1fr)}

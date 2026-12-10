@@ -17,6 +17,7 @@ export async function api(
   data?: unknown,
   key?: string,
   signal?: AbortSignal,
+  adminTrack?: string,
 ): Promise<any> {
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -29,6 +30,7 @@ export async function api(
     method: data === undefined ? "GET" : "POST",
     headers: {
       "Content-Type": "application/json",
+      ...(adminTrack ? { "X-Admin-Track": adminTrack } : {}),
       ...(tg()?.initData ? { Authorization: "tma " + tg().initData } : {}),
       ...(data !== undefined
         ? { "Idempotency-Key": key || requestKey() }

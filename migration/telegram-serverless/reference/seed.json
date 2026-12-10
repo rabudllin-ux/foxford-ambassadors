@@ -20,7 +20,10 @@
       "active": 1,
       "position": 0,
       "version": 1,
-      "started_at": "2026-11-27T00:00:00.000Z"
+      "started_at": "2026-11-27T00:00:00.000Z",
+      "track": "student",
+      "proof_type": "link",
+      "platforms": "[]"
     },
     {
       "id": "edit",
@@ -34,7 +37,10 @@
       "active": 1,
       "position": 1,
       "version": 1,
-      "started_at": "2026-11-27T00:00:00.000Z"
+      "started_at": "2026-11-27T00:00:00.000Z",
+      "track": "student",
+      "proof_type": "link",
+      "platforms": "[]"
     },
     {
       "id": "lifehack",
@@ -48,7 +54,10 @@
       "active": 1,
       "position": 2,
       "version": 1,
-      "started_at": "2026-11-27T00:00:00.000Z"
+      "started_at": "2026-11-27T00:00:00.000Z",
+      "track": "student",
+      "proof_type": "link",
+      "platforms": "[]"
     },
     {
       "id": "teacher-tiktok",
@@ -62,7 +71,10 @@
       "active": 1,
       "position": 3,
       "version": 1,
-      "started_at": "2026-11-27T00:00:00.000Z"
+      "started_at": "2026-11-27T00:00:00.000Z",
+      "track": "student",
+      "proof_type": "link",
+      "platforms": "[]"
     },
     {
       "id": "teacher-telegram",
@@ -76,7 +88,10 @@
       "active": 1,
       "position": 4,
       "version": 1,
-      "started_at": "2026-11-27T00:00:00.000Z"
+      "started_at": "2026-11-27T00:00:00.000Z",
+      "track": "student",
+      "proof_type": "link",
+      "platforms": "[]"
     }
   ],
   "submissions": [],
@@ -91,7 +106,8 @@
       "min_videos": 3,
       "requires_top": 0,
       "active": 1,
-      "version": 1
+      "version": 1,
+      "track": "student"
     },
     {
       "id": "airpods",
@@ -103,7 +119,8 @@
       "min_videos": 0,
       "requires_top": 1,
       "active": 1,
-      "version": 1
+      "version": 1,
+      "track": "student"
     },
     {
       "id": "goldapple",
@@ -115,7 +132,8 @@
       "min_videos": 3,
       "requires_top": 0,
       "active": 0,
-      "version": 1
+      "version": 1,
+      "track": "student"
     },
     {
       "id": "wildberries",
@@ -127,7 +145,8 @@
       "min_videos": 3,
       "requires_top": 0,
       "active": 0,
-      "version": 1
+      "version": 1,
+      "track": "student"
     }
   ],
   "orders": [],
@@ -135,5 +154,14 @@
   "ledger": [],
   "referrals": [],
   "notifications": [],
-  "reset_events": []
+  "reset_events": [],
+  "parent_wallets": [],
+  "parent_settings": [
+    {
+      "id": 1,
+      "version": 1,
+      "data": "{\"weekly_limit\":0,\"top_videos\":10,\"top_views\":10000,\"referral_bonus\":50,\"spin_cost\":50,\"free_spins_per_video\":0,\"wheel_enabled\":false,\"wheel_prizes\":[{\"points\":0,\"weight\":5000},{\"points\":25,\"weight\":3000},{\"points\":50,\"weight\":1500},{\"points\":100,\"weight\":450},{\"points\":300,\"weight\":50}],\"notice\":\"\",\"referral_enabled\":false}"
+    }
+  ],
+  "attachments": []
 }

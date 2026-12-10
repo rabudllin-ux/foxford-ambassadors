@@ -9,13 +9,13 @@ CREATE TABLE users (
  views INTEGER NOT NULL DEFAULT 0 CHECK(views>=0), top_at TEXT, inviter TEXT REFERENCES users(id),
  role TEXT NOT NULL DEFAULT 'member' CHECK(role IN ('member','moderator','admin')),
  created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-);
+, track TEXT NOT NULL DEFAULT 'student' CHECK(track IN('student','parent')), track_chosen INTEGER NOT NULL DEFAULT 0 CHECK(track_chosen IN(0,1)));
 
 CREATE TABLE missions (
  id TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL, difficulty TEXT NOT NULL CHECK(difficulty IN ('simple','complex')),
  base INTEGER NOT NULL CHECK(base>=0), bonus1 INTEGER NOT NULL CHECK(bonus1>=0), bonus2 INTEGER NOT NULL CHECK(bonus2>=0), bonus3 INTEGER NOT NULL CHECK(bonus3>=0),
  active INTEGER NOT NULL DEFAULT 1 CHECK(active IN(0,1)), position INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1
-, started_at TEXT);
+, started_at TEXT, track TEXT NOT NULL DEFAULT 'student' CHECK(track IN('student','parent')), proof_type TEXT NOT NULL DEFAULT 'link' CHECK(proof_type IN('link','fact','screenshot')), platforms TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(platforms)));
 
 CREATE TABLE submissions (
  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), mission_id TEXT NOT NULL REFERENCES missions(id),
@@ -25,7 +25,7 @@ CREATE TABLE submissions (
  views INTEGER, views_bonus INTEGER, evidence TEXT, sampled_at TEXT, reviewed_by TEXT, settled_by TEXT,
  created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 , payout_due_at TEXT GENERATED ALWAYS AS
-  (strftime('%Y-%m-%dT%H:%M:%fZ', created_at, '+14 days')) VIRTUAL, base_paid INTEGER NOT NULL DEFAULT 0 CHECK (base_paid IN (0,1)), spins_on_payout INTEGER NOT NULL DEFAULT 0 CHECK (spins_on_payout >= 0), referral_on_payout INTEGER CHECK (referral_on_payout >= 0));
+  (strftime('%Y-%m-%dT%H:%M:%fZ', created_at, '+14 days')) VIRTUAL, base_paid INTEGER NOT NULL DEFAULT 0 CHECK (base_paid IN (0,1)), spins_on_payout INTEGER NOT NULL DEFAULT 0 CHECK (spins_on_payout >= 0), referral_on_payout INTEGER CHECK (referral_on_payout >= 0), track TEXT NOT NULL DEFAULT 'student' CHECK(track IN('student','parent')), platform TEXT NOT NULL DEFAULT 'tiktok', comment TEXT NOT NULL DEFAULT '', attachment_id TEXT);
 
 CREATE INDEX submission_queue ON submissions(status,due_at);
 
@@ -35,24 +35,24 @@ CREATE TABLE products (
  id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL, category TEXT NOT NULL CHECK(category IN('certificate','tech')),
  price INTEGER NOT NULL CHECK(price>0), stock INTEGER NOT NULL DEFAULT 0 CHECK(stock>=0), min_videos INTEGER NOT NULL DEFAULT 0 CHECK(min_videos>=0),
  requires_top INTEGER NOT NULL DEFAULT 0 CHECK(requires_top IN(0,1)), active INTEGER NOT NULL DEFAULT 1 CHECK(active IN(0,1)), version INTEGER NOT NULL DEFAULT 1
-);
+, track TEXT NOT NULL DEFAULT 'student' CHECK(track IN('student','parent')));
 
 CREATE TABLE orders (
  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), product_id TEXT NOT NULL REFERENCES products(id),
  product_name TEXT NOT NULL, price INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN('pending','processing','delivered','cancelled')),
  delivery TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-);
+, track TEXT NOT NULL DEFAULT 'student' CHECK(track IN('student','parent')));
 
 CREATE TABLE operations (
  id TEXT PRIMARY KEY, kind TEXT NOT NULL, actor TEXT NOT NULL REFERENCES users(id), target TEXT NOT NULL REFERENCES users(id),
  ref TEXT NOT NULL, data TEXT NOT NULL CHECK(json_valid(data)), created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-);
+, track TEXT NOT NULL DEFAULT 'student' CHECK(track IN('student','parent')));
 
 CREATE TABLE ledger (
  id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL REFERENCES users(id), op_id TEXT NOT NULL REFERENCES operations(id),
  currency TEXT NOT NULL CHECK(currency IN('points','bonuses','free_spins')), amount INTEGER NOT NULL, label TEXT NOT NULL,
  created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-);
+, track TEXT NOT NULL DEFAULT 'student' CHECK(track IN('student','parent')));
 
 CREATE TABLE referrals (friend TEXT PRIMARY KEY REFERENCES users(id), inviter TEXT NOT NULL REFERENCES users(id), op_id TEXT NOT NULL REFERENCES operations(id));
 
@@ -70,3 +70,23 @@ CREATE INDEX notification_queue ON notifications(next_attempt_at) WHERE sent_at 
 CREATE INDEX ledger_user_history ON ledger(user_id,id DESC);
 
 CREATE INDEX order_user_history ON orders(user_id,created_at DESC);
+
+CREATE TABLE parent_wallets(user_id TEXT PRIMARY KEY REFERENCES users(id),points INTEGER NOT NULL DEFAULT 0 CHECK(points>=0),free_spins INTEGER NOT NULL DEFAULT 0 CHECK(free_spins>=0),accepted INTEGER NOT NULL DEFAULT 0 CHECK(accepted>=0));
+
+CREATE TABLE parent_settings(id INTEGER PRIMARY KEY CHECK(id=1),version INTEGER NOT NULL DEFAULT 1,data TEXT NOT NULL CHECK(json_valid(data)));
+
+CREATE TABLE attachments(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),track TEXT NOT NULL CHECK(track='parent'),mime TEXT NOT NULL,size INTEGER NOT NULL CHECK(size>0 AND size<=1048576),bytes BLOB NOT NULL,created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now')));
+
+CREATE INDEX attachment_user ON attachments(user_id,created_at);
+
+CREATE UNIQUE INDEX attachment_submission ON submissions(attachment_id) WHERE attachment_id IS NOT NULL;
+
+CREATE INDEX mission_track ON missions(track,active,position);
+
+CREATE INDEX product_track ON products(track,active,price);
+
+CREATE INDEX submission_track ON submissions(track,status,created_at);
+
+CREATE INDEX ledger_track ON ledger(user_id,track,id DESC);
+
+CREATE UNIQUE INDEX parent_mission_once ON submissions(user_id,mission_id) WHERE track='parent' AND status IN('pending','approved');

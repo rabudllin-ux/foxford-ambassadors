@@ -1,8 +1,4 @@
 -- Install only after reference seed/history import. Requires runtime compatibility tests.
-CREATE TRIGGER submission_limit BEFORE INSERT ON submissions BEGIN
- SELECT CASE WHEN (SELECT count(*) FROM submissions WHERE user_id=NEW.user_id AND week=NEW.week)>=(SELECT json_extract(data,'$.weekly_limit') FROM settings WHERE id=1) THEN RAISE(ABORT,'WEEKLY_LIMIT') END;
-END;
-
 CREATE TRIGGER top_status AFTER UPDATE OF accepted,views ON users WHEN NEW.top_at IS NULL BEGIN
  UPDATE users SET top_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=NEW.id AND accepted>=(SELECT json_extract(data,'$.top_videos') FROM settings WHERE id=1) AND views>=(SELECT json_extract(data,'$.top_views') FROM settings WHERE id=1);
 END;
@@ -22,15 +18,6 @@ CREATE TRIGGER cancel_order AFTER INSERT ON operations WHEN NEW.kind='cancel_ord
  UPDATE users SET points=points+(SELECT price FROM orders WHERE id=NEW.ref) WHERE id=NEW.target;
  UPDATE products SET stock=stock+1 WHERE id=(SELECT product_id FROM orders WHERE id=NEW.ref);
  INSERT INTO ledger(user_id,op_id,currency,amount,label) SELECT NEW.target,NEW.id,'points',price,'Возврат за отменённый обмен' FROM orders WHERE id=NEW.ref;
-END;
-
-CREATE TRIGGER reset_points AFTER INSERT ON operations WHEN NEW.kind='reset' BEGIN
- SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM reset_events WHERE id=NEW.ref AND status='scheduled' AND due_at<=NEW.created_at) THEN RAISE(ABORT,'RESET_NOT_DUE') END;
- INSERT INTO ledger(user_id,op_id,currency,amount,label) SELECT id,NEW.id,'points',-points,'Обнуление по объявленному расписанию' FROM users WHERE points>0;
- UPDATE users SET points=0;
- UPDATE products SET stock=stock+COALESCE((SELECT CAST(value AS INTEGER) FROM json_each((SELECT restock FROM reset_events WHERE id=NEW.ref)) WHERE key=products.id),0);
- UPDATE reset_events SET status='completed' WHERE id=NEW.ref;
- INSERT INTO notifications(user_id,text) SELECT id,'Обнуление баллов завершено. Статус и прогресс сохранены. Каталог техники обновлён.' FROM users;
 END;
 
 CREATE TRIGGER inventory_version AFTER UPDATE OF stock ON products WHEN NEW.version=OLD.version BEGIN
@@ -59,15 +46,6 @@ END;
 CREATE TRIGGER start_draft_mission AFTER UPDATE OF active ON missions
 WHEN NEW.active=1 AND NEW.started_at IS NULL BEGIN
   UPDATE missions SET started_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=NEW.id;
-END;
-
-CREATE TRIGGER check_submission_mission BEFORE INSERT ON submissions BEGIN
-  SELECT CASE WHEN NOT EXISTS (
-    SELECT 1 FROM missions WHERE id=NEW.mission_id AND active=1 AND version=NEW.mission_version
-  ) THEN RAISE(ABORT,'MISSION_CHANGED') END;
-  SELECT CASE WHEN NOT EXISTS (
-    SELECT 1 FROM missions WHERE id=NEW.mission_id AND julianday(NEW.published_at)>=julianday(started_at)
-  ) THEN RAISE(ABORT,'BEFORE_MISSION_START') END;
 END;
 
 CREATE TRIGGER check_legacy_video BEFORE INSERT ON submissions
@@ -178,15 +156,6 @@ WHEN NEW.kind='order_update' AND json_type(NEW.data,'$.delivery')='text' BEGIN
   INSERT INTO notifications(user_id,text) VALUES(NEW.target,'Статус вашего обмена обновлён. Откройте личный кабинет.');
 END;
 
-CREATE TRIGGER cancel_reset_atomically AFTER INSERT ON operations
-WHEN NEW.kind='reset_cancel' AND json_extract(NEW.data,'$.atomic')=1 BEGIN
-  SELECT CASE WHEN NOT EXISTS (
-    SELECT 1 FROM reset_events WHERE id=NEW.ref AND status='scheduled'
-  ) THEN RAISE(ABORT,'RESET_CLOSED') END;
-  UPDATE reset_events SET status='cancelled' WHERE id=NEW.ref;
-  INSERT INTO notifications(user_id,text) SELECT id,'Запланированное обнуление баллов отменено. Баланс сохранён.' FROM users;
-END;
-
 CREATE TRIGGER update_settings_atomically AFTER INSERT ON operations
 WHEN NEW.kind='settings_update' AND json_type(NEW.data,'$.expected_version') IS NOT NULL BEGIN
   SELECT CASE WHEN NOT EXISTS (
@@ -196,4 +165,115 @@ WHEN NEW.kind='settings_update' AND json_type(NEW.data,'$.expected_version') IS 
   UPDATE users SET top_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE top_at IS NULL
     AND accepted>=json_extract(NEW.data,'$.config.top_videos')
     AND views>=json_extract(NEW.data,'$.config.top_views');
+END;
+
+CREATE TRIGGER new_parent_wallet AFTER INSERT ON users BEGIN INSERT INTO parent_wallets(user_id) VALUES(NEW.id); END;
+
+CREATE TRIGGER attachment_quota BEFORE INSERT ON attachments BEGIN
+ SELECT CASE WHEN (SELECT count(*) FROM attachments WHERE user_id=NEW.user_id AND created_at>=strftime('%Y-%m-%dT00:00:00.000Z','now'))>=30 THEN RAISE(ABORT,'UPLOAD_LIMIT') END;
+END;
+
+CREATE TRIGGER submission_limit BEFORE INSERT ON submissions WHEN NEW.track='student' BEGIN
+ SELECT CASE WHEN (SELECT count(*) FROM submissions WHERE user_id=NEW.user_id AND week=NEW.week AND track='student')>=(SELECT json_extract(data,'$.weekly_limit') FROM settings WHERE id=1) THEN RAISE(ABORT,'WEEKLY_LIMIT') END;
+END;
+
+CREATE TRIGGER check_submission_mission BEFORE INSERT ON submissions BEGIN
+ SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM missions WHERE id=NEW.mission_id AND active=1 AND version=NEW.mission_version AND track=NEW.track) THEN RAISE(ABORT,'MISSION_CHANGED') END;
+ SELECT CASE WHEN NEW.track='student' AND NOT EXISTS(SELECT 1 FROM missions WHERE id=NEW.mission_id AND julianday(NEW.published_at)>=julianday(started_at)) THEN RAISE(ABORT,'BEFORE_MISSION_START') END;
+ SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM users WHERE id=NEW.user_id AND track=NEW.track AND track_chosen=1) THEN RAISE(ABORT,'TRACK_CHANGED') END;
+ SELECT CASE WHEN NEW.track='parent' AND EXISTS(SELECT 1 FROM submissions WHERE user_id=NEW.user_id AND mission_id=NEW.mission_id AND status IN('pending','approved')) THEN RAISE(ABORT,'MISSION_ALREADY_SUBMITTED') END;
+ SELECT CASE WHEN NEW.attachment_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM attachments WHERE id=NEW.attachment_id AND user_id=NEW.user_id AND track=NEW.track) THEN RAISE(ABORT,'ATTACHMENT_INVALID') END;
+ SELECT CASE WHEN NEW.track='parent' AND (SELECT proof_type FROM missions WHERE id=NEW.mission_id)='screenshot' AND NEW.attachment_id IS NULL THEN RAISE(ABORT,'ATTACHMENT_REQUIRED') END;
+END;
+
+CREATE TRIGGER immutable_mission_track BEFORE UPDATE OF track ON missions WHEN NEW.track!=OLD.track BEGIN SELECT RAISE(ABORT,'TRACK_IMMUTABLE'); END;
+
+CREATE TRIGGER immutable_product_track BEFORE UPDATE OF track ON products WHEN NEW.track!=OLD.track BEGIN SELECT RAISE(ABORT,'TRACK_IMMUTABLE'); END;
+
+CREATE TRIGGER operation_track_guard BEFORE INSERT ON operations BEGIN
+ SELECT CASE WHEN (NEW.kind LIKE 'parent_%')!=(NEW.track='parent') AND NEW.kind!='track_change' THEN RAISE(ABORT,'TRACK_CHANGED') END;
+ SELECT CASE WHEN NEW.kind IN('redeem','parent_redeem') AND NOT EXISTS(SELECT 1 FROM products WHERE id=NEW.ref AND track=NEW.track) THEN RAISE(ABORT,'TRACK_CHANGED') END;
+ SELECT CASE WHEN NEW.kind IN('redeem','spin','parent_redeem','parent_spin') AND NOT EXISTS(SELECT 1 FROM users WHERE id=NEW.target AND track=NEW.track AND track_chosen=1) THEN RAISE(ABORT,'TRACK_CHANGED') END;
+ SELECT CASE WHEN NEW.kind IN('approve','reject','views','parent_approve','parent_reject') AND NOT EXISTS(SELECT 1 FROM submissions WHERE id=NEW.ref AND track=NEW.track) THEN RAISE(ABORT,'TRACK_CHANGED') END;
+ SELECT CASE WHEN NEW.kind IN('cancel_order','order_update','parent_cancel_order','parent_order_update') AND NOT EXISTS(SELECT 1 FROM orders WHERE id=NEW.ref AND track=NEW.track) THEN RAISE(ABORT,'TRACK_CHANGED') END;
+END;
+
+CREATE TRIGGER switch_user_track AFTER INSERT ON operations WHEN NEW.kind='track_change' BEGIN
+ SELECT CASE WHEN json_extract(NEW.data,'$.track') NOT IN('student','parent') OR NOT EXISTS(SELECT 1 FROM users WHERE id=NEW.target AND track=json_extract(NEW.data,'$.expected_track')) THEN RAISE(ABORT,'TRACK_CHANGED') END;
+ UPDATE users SET track=json_extract(NEW.data,'$.track'),track_chosen=1 WHERE id=NEW.target;
+ INSERT INTO notifications(user_id,text) VALUES(NEW.target,'Администратор изменил ваш трек. Откройте кабинет заново. Балансы треков учитываются отдельно.');
+END;
+
+CREATE TRIGGER parent_approve AFTER INSERT ON operations WHEN NEW.kind='parent_approve' BEGIN
+ SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM submissions WHERE id=NEW.ref AND user_id=NEW.target AND track='parent' AND status='pending') THEN RAISE(ABORT,'ALREADY_REVIEWED') END;
+ UPDATE submissions SET status='approved',reviewed_by=NEW.actor,settled_by=NEW.actor,base_paid=1,views=0,views_bonus=0 WHERE id=NEW.ref;
+ UPDATE parent_wallets SET points=points+(SELECT base FROM submissions WHERE id=NEW.ref),accepted=accepted+1,free_spins=free_spins+COALESCE(json_extract(NEW.data,'$.free_spins'),0) WHERE user_id=NEW.target;
+ INSERT INTO ledger(user_id,op_id,currency,amount,label,track) SELECT NEW.target,NEW.id,'points',base,'Задание принято: '||mission_title,'parent' FROM submissions WHERE id=NEW.ref;
+ INSERT INTO ledger(user_id,op_id,currency,amount,label,track) SELECT NEW.target,NEW.id,'free_spins',json_extract(NEW.data,'$.free_spins'),'За выполненное задание','parent' WHERE json_extract(NEW.data,'$.free_spins')>0;
+ INSERT INTO notifications(user_id,text) SELECT NEW.target,'Задание «'||mission_title||'» принято. Начислено '||base||' баллов в родительском треке.' FROM submissions WHERE id=NEW.ref;
+END;
+
+CREATE TRIGGER parent_reject AFTER INSERT ON operations WHEN NEW.kind='parent_reject' BEGIN
+ SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM submissions WHERE id=NEW.ref AND user_id=NEW.target AND track='parent' AND status='pending') THEN RAISE(ABORT,'ALREADY_REVIEWED') END;
+ UPDATE submissions SET status='rejected',reviewed_by=NEW.actor,reason=json_extract(NEW.data,'$.reason') WHERE id=NEW.ref;
+ INSERT INTO notifications(user_id,text) SELECT NEW.target,'Задание «'||mission_title||'» отклонено: '||reason||'. Исправьте работу и отправьте ещё раз.' FROM submissions WHERE id=NEW.ref;
+END;
+
+CREATE TRIGGER parent_redeem AFTER INSERT ON operations WHEN NEW.kind='parent_redeem' BEGIN
+ SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM products p JOIN parent_wallets w ON w.user_id=NEW.target WHERE p.id=NEW.ref AND p.track='parent' AND p.active=1 AND p.stock>0 AND w.points>=p.price AND w.accepted>=p.min_videos AND p.requires_top=0) THEN RAISE(ABORT,'REDEEM_UNAVAILABLE') END;
+ SELECT CASE WHEN (SELECT price FROM products WHERE id=NEW.ref)!=json_extract(NEW.data,'$.expected_price') THEN RAISE(ABORT,'PRICE_CHANGED') END;
+ INSERT INTO orders(id,user_id,product_id,product_name,price,track) SELECT NEW.id,NEW.target,id,name,price,'parent' FROM products WHERE id=NEW.ref;
+ UPDATE parent_wallets SET points=points-(SELECT price FROM orders WHERE id=NEW.id) WHERE user_id=NEW.target;
+ UPDATE products SET stock=stock-1 WHERE id=NEW.ref;
+ INSERT INTO ledger(user_id,op_id,currency,amount,label,track) SELECT NEW.target,NEW.id,'points',-price,'Обмен: '||product_name,'parent' FROM orders WHERE id=NEW.id;
+ INSERT INTO notifications(user_id,text) VALUES(NEW.target,'Родительский маркет: обмен оформлен. Администратор подготовит подарок.');
+END;
+
+CREATE TRIGGER parent_cancel_order AFTER INSERT ON operations WHEN NEW.kind='parent_cancel_order' BEGIN
+ SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM orders WHERE id=NEW.ref AND user_id=NEW.target AND status IN('pending','processing')) THEN RAISE(ABORT,'ORDER_CLOSED') END;
+ UPDATE orders SET status='cancelled' WHERE id=NEW.ref;
+ UPDATE parent_wallets SET points=points+(SELECT price FROM orders WHERE id=NEW.ref) WHERE user_id=NEW.target;
+ UPDATE products SET stock=stock+1 WHERE id=(SELECT product_id FROM orders WHERE id=NEW.ref);
+ INSERT INTO ledger(user_id,op_id,currency,amount,label,track) SELECT NEW.target,NEW.id,'points',price,'Возврат за отменённый обмен','parent' FROM orders WHERE id=NEW.ref;
+END;
+
+CREATE TRIGGER parent_order_update AFTER INSERT ON operations WHEN NEW.kind='parent_order_update' BEGIN
+ SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM orders WHERE id=NEW.ref AND user_id=NEW.target AND status IN('pending','processing')) THEN RAISE(ABORT,'ORDER_CLOSED') END;
+ SELECT CASE WHEN json_extract(NEW.data,'$.status') NOT IN('processing','delivered') THEN RAISE(ABORT,'ORDER_STATUS') END;
+ UPDATE orders SET status=json_extract(NEW.data,'$.status'),delivery=json_extract(NEW.data,'$.delivery') WHERE id=NEW.ref;
+ INSERT INTO notifications(user_id,text) VALUES(NEW.target,'Статус обмена в родительском маркете обновлён. Откройте кабинет.');
+END;
+
+CREATE TRIGGER parent_adjust AFTER INSERT ON operations WHEN NEW.kind='parent_adjust' BEGIN
+ SELECT CASE WHEN json_extract(NEW.data,'$.currency') NOT IN('points','free_spins') THEN RAISE(ABORT,'CURRENCY') END;
+ UPDATE parent_wallets SET points=points+CASE WHEN json_extract(NEW.data,'$.currency')='points' THEN json_extract(NEW.data,'$.amount') ELSE 0 END,free_spins=free_spins+CASE WHEN json_extract(NEW.data,'$.currency')='free_spins' THEN json_extract(NEW.data,'$.amount') ELSE 0 END WHERE user_id=NEW.target;
+ INSERT INTO ledger(user_id,op_id,currency,amount,label,track) VALUES(NEW.target,NEW.id,json_extract(NEW.data,'$.currency'),json_extract(NEW.data,'$.amount'),json_extract(NEW.data,'$.reason'),'parent');
+END;
+
+CREATE TRIGGER parent_spin AFTER INSERT ON operations WHEN NEW.kind='parent_spin' BEGIN
+ SELECT CASE WHEN (SELECT json_extract(data,'$.wheel_enabled') FROM parent_settings WHERE id=1)!=1 OR (SELECT version FROM parent_settings WHERE id=1)!=json_extract(NEW.data,'$.version') THEN RAISE(ABORT,'WHEEL_CHANGED') END;
+ SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM parent_wallets WHERE user_id=NEW.target AND ((json_extract(NEW.data,'$.free')=1 AND free_spins>0) OR (json_extract(NEW.data,'$.free')=0 AND points>=json_extract(NEW.data,'$.cost')))) THEN RAISE(ABORT,'SPIN_BALANCE') END;
+ UPDATE parent_wallets SET free_spins=free_spins-CASE WHEN json_extract(NEW.data,'$.free')=1 THEN 1 ELSE 0 END,points=points-CASE WHEN json_extract(NEW.data,'$.free')=0 THEN json_extract(NEW.data,'$.cost') ELSE 0 END+json_extract(NEW.data,'$.points') WHERE user_id=NEW.target;
+ INSERT INTO ledger(user_id,op_id,currency,amount,label,track) VALUES(NEW.target,NEW.id,CASE WHEN json_extract(NEW.data,'$.free')=1 THEN 'free_spins' ELSE 'points' END,-CASE WHEN json_extract(NEW.data,'$.free')=1 THEN 1 ELSE json_extract(NEW.data,'$.cost') END,'Вращение колеса','parent');
+ INSERT INTO ledger(user_id,op_id,currency,amount,label,track) VALUES(NEW.target,NEW.id,'points',json_extract(NEW.data,'$.points'),'Приз колеса','parent');
+END;
+
+CREATE TRIGGER parent_settings_update AFTER INSERT ON operations WHEN NEW.kind='parent_settings_update' BEGIN
+ SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM parent_settings WHERE id=1 AND version=json_extract(NEW.data,'$.expected_version')) THEN RAISE(ABORT,'SETTINGS_CHANGED') END;
+ UPDATE parent_settings SET data=json_patch(data,json_extract(NEW.data,'$.config')),version=version+1 WHERE id=1;
+END;
+
+CREATE TRIGGER reset_points AFTER INSERT ON operations WHEN NEW.kind='reset' BEGIN
+ SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM reset_events WHERE id=NEW.ref AND status='scheduled' AND due_at<=NEW.created_at) THEN RAISE(ABORT,'RESET_NOT_DUE') END;
+ INSERT INTO ledger(user_id,op_id,currency,amount,label) SELECT id,NEW.id,'points',-points,'Обнуление по объявленному расписанию' FROM users WHERE points>0;
+ UPDATE users SET points=0;
+ UPDATE products SET stock=stock+COALESCE((SELECT CAST(value AS INTEGER) FROM json_each((SELECT restock FROM reset_events WHERE id=NEW.ref)) WHERE key=products.id),0) WHERE track='student';
+ UPDATE reset_events SET status='completed' WHERE id=NEW.ref;
+ INSERT INTO notifications(user_id,text) SELECT id,'Обнуление ученических баллов завершено. Статус и прогресс сохранены. Каталог техники обновлён.' FROM users WHERE track='student';
+END;
+
+CREATE TRIGGER cancel_reset_atomically AFTER INSERT ON operations WHEN NEW.kind='reset_cancel' AND json_extract(NEW.data,'$.atomic')=1 BEGIN
+ SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM reset_events WHERE id=NEW.ref AND status='scheduled') THEN RAISE(ABORT,'RESET_CLOSED') END;
+ UPDATE reset_events SET status='cancelled' WHERE id=NEW.ref;
+ INSERT INTO notifications(user_id,text) SELECT id,'Запланированное обнуление ученических баллов отменено.' FROM users WHERE track='student';
 END;

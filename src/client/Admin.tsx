@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { api, date, format, requestKey } from "./api";
 import "./admin.css";
+import { Attachment } from "./Attachment";
 type Row = Record<string, any>;
 const sections = [
   ["queue", "Ролики"],
@@ -99,6 +100,9 @@ export function Admin({
   onSuccess: (s: string) => void;
   refreshPublic: () => Promise<void>;
 }) {
+  const [track,setTrack] = useState("student");
+  const parent = track === "parent";
+  const loadVersion = useRef(0);
   const [data, setData] = useState<Row | null>(null),
     [section, setSection] = useState("queue"),
     [filter, setFilter] = useState("pending");
@@ -111,13 +115,17 @@ export function Admin({
   const set = (name: string, value: any) =>
     setForm((old) => ({ ...old, [name]: value }));
   async function load() {
-    const result = await api("/admin/overview");
+    const version = ++loadVersion.current;
+    const result = await api("/admin/overview",undefined,undefined,undefined,track);
+    if (version !== loadVersion.current) return;
     setData(result);
     setConfig(result.settings);
   }
   useEffect(() => {
+    setData(null);setModal(null);setSection("queue");setFilter("pending");
     load().catch((e) => onError(e.message));
-  }, []);
+    return ()=>{loadVersion.current++;};
+  }, [track]);
   function edit(type: string, row: Row = {}) {
     setError("");
     setModal({ type, key: requestKey() });
@@ -129,7 +137,7 @@ export function Admin({
     setBusy(true);
     setError("");
     try {
-      await api("/admin/" + path, payload, modal?.key);
+      await api("/admin/" + path, payload, modal?.key,undefined,track);
       await load();
       await refreshPublic();
       setModal(null);
@@ -151,7 +159,7 @@ export function Admin({
   const setConfigField = (name: string, value: any) =>
     setConfig((old) => ({ ...old, [name]: value }));
   const owner = user.owner;
-  const availableSections = sections.filter(([id]) => owner || id === "queue" || id === "audit");
+  const availableSections = sections.filter(([id]) => (!parent || id !== "resets") && (owner || id === "queue" || id === "audit")).map(([id,label])=>[id,parent && id === "queue" ? "Задания" : label]);
   function openSection(id: string) {
     setSection(id);
     setError("");
@@ -178,14 +186,16 @@ export function Admin({
           Обновить
         </button>
       </div>
+      <nav className="track-tabs" aria-label="Треки программы">{[["student","ТРЕК «УЧЕНИК»"],["parent","ТРЕК «РОДИТЕЛЬ»"]].map(([id,label])=><button key={id} disabled={busy} className={track===id?"active":"secondary"} aria-pressed={track===id} onClick={()=>setTrack(id)}>{label}</button>)}</nav>
+      <p className="small muted">Сейчас выбран {parent ? "родительский" : "ученический"} трек. Миссии, баллы, подарки и настройки других треков не изменяются.</p>
       {owner && <dl className="admin-metrics">
         {[
           ["Участников", data.totals.users],
-          ["Принято роликов", data.totals.accepted],
+          [parent ? "Выполнено заданий" : "Принято роликов", data.totals.accepted],
           ["Баллов в обороте", data.totals.points],
           [
-            "Просмотров",
-            data.totals.views,
+            parent ? "На проверке" : "Просмотров",
+            parent ? data.submissions.filter((s:Row)=>s.status === "pending").length : data.totals.views,
           ],
         ].map(([label, value]) => (
           <div key={label}>
@@ -221,14 +231,14 @@ export function Admin({
       {section === "queue" && (
         <section className="panel">
           <div className="panel-heading">
-            <h3>Ролики участников</h3>
+            <h3>{parent ? "Задания родителей" : "Ролики учеников"}</h3>
             <select
               aria-label="Фильтр роликов"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
             >
               <option value="pending">На проверке</option>
-              <option value="views">Проверить просмотры</option>
+              {!parent && <option value="views">Проверить просмотры</option>}
               <option value="approved">Принятые</option>
               <option value="rejected">Отклонённые</option>
               <option value="all">Все</option>
@@ -237,8 +247,8 @@ export function Admin({
           {!visible.length && (
             <div className="empty">
               <Check size={32} />
-              <h3>{filter === "pending" ? "Все ролики проверены" : "Здесь пока нет роликов"}</h3>
-              {filter === "pending" && <p>Когда участник отправит ролик, он появится здесь.</p>}
+              <h3>{parent ? "В этой очереди пока нет заданий" : filter === "pending" ? "Все ролики проверены" : "Здесь пока нет роликов"}</h3>
+              {filter === "pending" && <p>{parent ? "Когда родитель отправит подтверждение, оно появится здесь." : "Когда участник отправит ролик, он появится здесь."}</p>}
             </div>
           )}
           {visible.map((s: Row) => (
@@ -248,13 +258,13 @@ export function Admin({
                 <p>
                   {s.user_name} · {s.user_id}
                 </p>
-                <a href={s.url} target="_blank" rel="noreferrer">
-                  Открыть ролик <ExternalLink size={13} />
-                </a>
-                <small>
+                {s.url && <a href={s.url} target="_blank" rel="noreferrer">Открыть публикацию <ExternalLink size={13} /></a>}
+                {s.comment && <p>{s.comment}</p>}
+                {s.attachment_id && <Attachment id={s.attachment_id} />}
+                {!parent && <small>
                   Опубликован: {date(s.published_at)} МСК · просмотры по {date(s.due_at)} МСК
                   <br />Итоговая проверка с {date(s.payout_due_at)} МСК
-                </small>
+                </small>}
                 <small>
                   Награда: {s.base} баллов · статус:{" "}
                   {s.status === "pending"
@@ -304,7 +314,7 @@ export function Admin({
                     </button>
                   </>
                 )}
-                {s.status === "approved" && s.views === null && (
+                {!parent && s.status === "approved" && s.views === null && (
                   <button
                     className="secondary"
                     disabled={new Date(s.payout_due_at).getTime() > Date.now()}
@@ -325,8 +335,7 @@ export function Admin({
             </article>
           ))}
           <p className="small muted">
-            Показаны последние 200 заявок. Просмотры вносит модератор по снимку
-            статистики первых 14 дней.
+            {parent ? "Показаны последние 200 заявок. Проверьте подтверждение — при принятии баллы начисляются сразу." : "Показаны последние 200 заявок. Просмотры вносит модератор по снимку статистики первых 14 дней."}
           </p>
         </section>
       )}
@@ -346,6 +355,7 @@ export function Admin({
                   bonus3: 100,
                   active: true,
                   position: data.all_missions.length,
+                  proof_type: parent ? "fact" : "link", platforms: "[]",
                 })
               }
             >
@@ -383,7 +393,7 @@ export function Admin({
                   category: "certificate",
                   price: 500,
                   stock: 0,
-                  min_videos: 3,
+                  min_videos: parent ? 0 : 3,
                   requires_top: false,
                   active: true,
                 })
@@ -470,8 +480,9 @@ export function Admin({
                   {format(u.points)} баллов · {u.accepted} роликов ·{" "}
                   {format(u.views)} просмотров
                 </small>
-                <small>{u.free_spins} бесплатных вращений</small>
+                <small>{parent ? "Родитель" : "Ученик"} · {u.free_spins} бесплатных вращений</small>
               </div>
+              <button className="secondary" onClick={()=>edit("track",{user_id:u.id,name:u.name,expected_track:u.track,track:u.track==="student"?"parent":"student",reason:""})}>Сменить трек</button>
               <button
                 className="secondary"
                 onClick={() =>
@@ -520,19 +531,19 @@ export function Admin({
               min={1}
             />
             <N
-              label="Бесплатных вращений за принятый ролик"
+              label={parent ? "Вращений за принятое задание" : "Бесплатных вращений за принятый ролик"}
               name="free_spins_per_video"
               form={config}
               set={setConfigField}
               max={100}
             />
           </div>
-          <T
+          {!parent && <T
             label="Включить награду за приглашения"
             name="referral_enabled"
             form={config}
             set={setConfigField}
-          />
+          />}
           <T
             label="Открыть колесо участникам"
             name="wheel_enabled"
@@ -637,8 +648,7 @@ export function Admin({
             </span>
           </div>
           <p className="small muted">
-            Приз с нулевой вероятностью нужно удалить из колеса. Участники видят
-            действительные вероятности. Новые настройки применяются только к
+            Приз с нулевой вероятностью нужно удалить из колеса. Распределение задаёт реальные шансы выигрыша. Новые настройки применяются только к
             новым вращениям.
           </p>
           <button disabled={busy}>
@@ -655,6 +665,7 @@ export function Admin({
           }}
         >
           <h3>Правила участия</h3>
+          {parent ? <p className="notice">Без недельного лимита. Миссия принимается один раз, после отказа разрешено исправление. Баллы выдаются сразу после принятия. Топ-амбассадорства нет.</p> : <>
           <div className="form-grid">
             <N
               label="Общий лимит роликов в неделю"
@@ -681,6 +692,7 @@ export function Admin({
               max={1e9}
             />
           </div>
+          </>}
           <F label="Telegram-чат для вопросов из FAQ">
             <input
               type="text"
@@ -702,10 +714,7 @@ export function Admin({
               onChange={(e) => setConfigField("notice", e.target.value)}
             />
           </F>
-          <div className="notice">
-            <ShieldCheck size={20} />
-            Уже полученный топ-статус сохраняется при изменении порогов.
-          </div>
+          {!parent && <div className="notice"><ShieldCheck size={20} />Уже полученный топ-статус сохраняется при изменении порогов.</div>}
           <button disabled={busy}>Сохранить правила</button>
           <hr />
           <h3>Telegram-бот</h3>
@@ -838,13 +847,13 @@ export function Admin({
                       product: "Настройки подарка",
                       review:
                         form.action === "approve"
-                          ? "Принять ролик"
-                          : "Отклонить ролик",
+                          ? "Принять работу"
+                          : "Отклонить работу",
                       views: "Учесть просмотры",
                       adjust: "Корректировка баланса",
                       order: "Обработка обмена",
                       reset: "Запланировать обнуление",
-                      cancel_reset: "Отменить обнуление",
+                      cancel_reset: "Отменить обнуление", track: "Смена трека участника",
                     } as Row
                   )[modal.type]
                 }
@@ -873,7 +882,7 @@ export function Admin({
                   adjust: "adjust",
                   order: "orders",
                   reset: "resets",
-                  cancel_reset: "resets/cancel",
+                  cancel_reset: "resets/cancel", track: "track",
                 };
                 const payload =
                   modal.type === "views"
@@ -892,6 +901,7 @@ export function Admin({
                 save(routes[modal.type], payload);
               }}
             >
+              {modal.type === "track" && <><p>{form.name} · {form.user_id}</p><p>Балансы, задания и покупки не переносятся между треками. Они сохраняются в прежнем треке.</p><F label="Новый трек"><select value={form.track} onChange={e=>set("track",e.target.value)}><option value="student">Ученик</option><option value="parent">Родитель</option></select></F><F label="Причина смены"><textarea required minLength={3} maxLength={1000} value={form.reason} onChange={e=>set("reason",e.target.value)} /></F></>}
               {modal.type === "mission" && (
                 <>
                   <F label="Название">
@@ -911,6 +921,8 @@ export function Admin({
                       onChange={(e) => set("description", e.target.value)}
                     />
                   </F>
+                  {parent && <F label="Как подтвердить выполнение"><select value={form.proof_type || "fact"} onChange={e=>set("proof_type",e.target.value)}><option value="fact">Факт выполнения и комментарий</option><option value="link">Ссылка на публикацию</option><option value="screenshot">Обязательный скриншот</option></select></F>}
+                  <F label="Разрешённые платформы"><div className="platform-options">{[["tiktok","TikTok"],["youtube","YouTube / Shorts"],["vk","ВКонтакте"],["telegram","Telegram"],["instagram","Instagram / Reels"],["rutube","Rutube"],["dzen","Дзен"],["other","Другие сайты"]].map(([id,label])=>{const selected=typeof form.platforms==="string"?JSON.parse(form.platforms || "[]"):(form.platforms || []);return <label key={id}><input type="checkbox" checked={selected.includes(id)} onChange={e=>set("platforms",JSON.stringify(e.target.checked?[...selected,id]:selected.filter((p:string)=>p!==id)))} />{label}</label>;})}</div><small>Пустой список — любая платформа. Для заданий без ссылки список не нужен.</small></F>
                   <F label="Сложность">
                     <select
                       value={form.difficulty}
@@ -932,6 +944,7 @@ export function Admin({
                   </F>
                   <div className="form-grid">
                     <N label="За принятие" name="base" form={form} set={set} />
+                    {!parent && <>
                     <N
                       label="Бонус: 500–1 999"
                       name="bonus1"
@@ -950,6 +963,7 @@ export function Admin({
                       form={form}
                       set={set}
                     />
+                    </>}
                     <N
                       label="Порядок"
                       name="position"
@@ -1009,19 +1023,19 @@ export function Admin({
                       set={set}
                     />
                     <N
-                      label="Минимум принятых роликов"
+                      label={parent ? "Минимум принятых заданий" : "Минимум принятых роликов"}
                       name="min_videos"
                       form={form}
                       set={set}
                       max={1000}
                     />
                   </div>
-                  <T
+                  {!parent && <T
                     label="Требовать топ-статус"
                     name="requires_top"
                     form={form}
                     set={set}
-                  />
+                  />}
                   <T
                     label="Опубликовать подарок"
                     name="active"
@@ -1033,14 +1047,14 @@ export function Admin({
               {modal.type === "review" && (
                 <>
                   <h3>{form.title}</h3>
-                  {form.action === "approve" && (
+                  {form.action === "approve" && !parent && (
                     <p>
-                      <a href={form.url} target="_blank" rel="noreferrer">Открыть ролик в TikTok</a>
+                      <a href={form.url} target="_blank" rel="noreferrer">Открыть публикацию</a>
                       <br />Перед принятием сверьте дату публикации с заявкой: {date(form.published_at)} МСК.
                     </p>
                   )}
                   {form.action === "approve" ? (
-                    <p>
+                    parent ? <p>Задание будет принято. Сразу начислим {form.base} баллов на родительский баланс. Повторное выполнение этой миссии закроется.</p> : <p>
                       Отметим ролик принятым. Базовые {form.base} баллов и бонус
                       за просмотры начислим при итоговой проверке, не раньше 14 дней со сдачи.
                     </p>

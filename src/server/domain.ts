@@ -41,6 +41,57 @@ export function videoIdentity(input: string): { key: string; url: string } {
     url: `https://www.tiktok.com/@${match[1]}/video/${number}`,
   };
 }
+
+export const publicationPlatforms = ["tiktok", "youtube", "vk", "telegram", "instagram", "rutube", "dzen", "other"] as const;
+export function publicationIdentity(input: string): { key: string; url: string; platform: string } {
+  let url: URL;
+  try { url = new URL(input.trim()); }
+  catch { throw new Error("Нужна полная HTTPS-ссылка на публикацию."); }
+  const host = url.hostname.toLowerCase();
+  if (url.protocol !== "https:" || url.username || url.password || url.port ||
+    !/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(host) || /\.(?:localhost|local|internal|test|invalid)$/.test(host))
+    throw new Error("Нужна публичная HTTPS-ссылка на публикацию.");
+  if (host === "tiktok.com" || host.endsWith(".tiktok.com"))
+    return { ...videoIdentity(input), platform: "tiktok" };
+  const path = url.pathname;
+  if (["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "www.youtu.be"].includes(host)) {
+    const id = host.endsWith("youtu.be") ? path.slice(1).replace(/\/$/, "") :
+      path === "/watch" ? url.searchParams.get("v") : path.match(/^\/(?:shorts|live|embed)\/([\w-]+)\/?$/)?.[1];
+    if (!id || !/^[\w-]{11}$/.test(id)) throw new Error("Нужна ссылка на отдельное видео YouTube или Shorts.");
+    return { platform: "youtube", key: "youtube:" + id, url: "https://www.youtube.com/watch?v=" + id };
+  }
+  if (["vk.com", "www.vk.com", "m.vk.com", "vk.ru", "www.vk.ru", "m.vk.ru", "vkvideo.ru", "www.vkvideo.ru"].includes(host)) {
+    const match = (url.searchParams.get("z") || path).match(/(?:^|\/)(video|clip|wall)(-?\d+_\d+)(?:\b|\/)/);
+    if (!match) throw new Error("Нужна прямая ссылка на видео, клип или публикацию ВКонтакте.");
+    return { platform: "vk", key: `vk:${match[1] === "wall" ? "wall" : "video"}${match[2]}`, url: `https://vk.com/${match[1]}${match[2]}` };
+  }
+  if (["t.me", "telegram.me", "www.telegram.me"].includes(host)) {
+    const match = path.match(/^\/(?:s\/)?([a-zA-Z][\w]{3,31})\/(\d+)\/?$/);
+    if (!match || !Number(match[2])) throw new Error("Нужна ссылка на отдельную публикацию открытого Telegram-канала.");
+    const channel = match[1].toLowerCase(), id = match[2].replace(/^0+/, "");
+    return { platform: "telegram", key: `telegram:${channel}:${id}`, url: `https://t.me/${channel}/${id}` };
+  }
+  if (["instagram.com", "www.instagram.com", "m.instagram.com"].includes(host)) {
+    const match = path.match(/^\/(?:p|reel|reels|tv)\/([\w-]+)\/?$/);
+    if (!match) throw new Error("Нужна ссылка на отдельный пост или Reels.");
+    return { platform: "instagram", key: "instagram:" + match[1], url: `https://www.instagram.com/p/${match[1]}/` };
+  }
+  if (["rutube.ru", "www.rutube.ru", "m.rutube.ru"].includes(host)) {
+    const match = path.match(/^\/(?:video|shorts)\/([a-f0-9]{32})\/?$/i);
+    if (!match) throw new Error("Нужна прямая ссылка на видео Rutube.");
+    return { platform: "rutube", key: "rutube:" + match[1].toLowerCase(), url: `https://rutube.ru/video/${match[1].toLowerCase()}/` };
+  }
+  if (["dzen.ru", "www.dzen.ru"].includes(host)) {
+    const match = path.match(/^\/(?:video\/watch|shorts|a)\/([\w-]+)\/?$/);
+    if (!match) throw new Error("Нужна прямая ссылка на публикацию Дзена.");
+    return { platform: "dzen", key: "dzen:" + match[1], url: `https://dzen.ru${path.replace(/\/$/, "")}` };
+  }
+  url.hash = "";
+  for (const key of [...url.searchParams.keys()])
+    if (/^utm_/i.test(key) || ["fbclid", "gclid", "share"].includes(key)) url.searchParams.delete(key);
+  url.searchParams.sort();
+  return { platform: "other", key: "url:" + url.href, url: url.href };
+}
 export function validatePrizes(
   value: unknown,
 ): { points: number; weight: number }[] {

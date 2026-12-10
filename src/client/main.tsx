@@ -43,6 +43,7 @@ import { Admin } from "./Admin";
 import { Wheel, type WheelPrize } from "./Wheel";
 import type { WheelMotion } from "./wheel-motion";
 import { ProfileHelp } from "./ProfileHelp";
+import { Attachment, uploadScreenshot } from "./Attachment";
 
 type Row = Record<string, any>;
 const tabs = [
@@ -290,6 +291,9 @@ function App() {
   const actionLock = useRef(false);
   const pendingSpinKey = useRef<string | null>(null);
   const user = personal?.user;
+  const parent = (user?.track || pub?.track) === "parent";
+  const visibleTabs = tabs.filter(t => !parent || t.id !== "top");
+  useEffect(() => { if (parent && tab === "top") navigate("profile"); }, [parent,tab]);
   async function refresh() {
     const publicResult = await api("/public");
     setPub(publicResult);
@@ -421,6 +425,12 @@ function App() {
         )}
       </div>
     );
+  if (user && !user.track_chosen) return <div className="onboarding panel">
+    <img src="/brand/foxford-logo.svg" width="150" alt="Фоксфорд" />
+    <h1>Добро пожаловать в клуб!</h1><p>Кто будет выполнять задания? У треков отдельные миссии, баллы и подарки. Позже изменить выбор сможет администратор.</p>
+    {error && <div className="alert" role="alert">{error}</div>}
+    <div className="track-options">{[["student","Я ученик","Снимай ролики, выполняй миссии и получай подарки"],["parent","Я родитель","Выполняйте задания и получайте баллы в родительском маркете"]].map(([track,title,text])=><button key={track} disabled={busy} onClick={()=>action(()=>api("/track",{track}),"Трек выбран")}><strong>{title}</strong><span>{text}</span></button>)}</div>
+  </div>;
   const config = pub.settings,
     missions = pub.missions as Row[],
     products = pub.products as Row[];
@@ -452,7 +462,7 @@ function App() {
             амбассадоров
           </span>
           <nav className="desktop-nav" aria-label="Разделы клуба">
-            {tabs.map((t) => (
+            {visibleTabs.map((t) => (
               <button
                 key={t.id}
                 className={tab === t.id ? "active" : ""}
@@ -511,13 +521,12 @@ function App() {
               <section className="club-cover">
                 <div className="hero">
                 <h1>
-                  Снимай видео об учёбе.
+                  {parent ? "Выполняйте задания." : "Снимай видео об учёбе."}
                   <br />
-                  Получай подарки.
+                  {parent ? "Получайте подарки." : "Получай подарки."}
                 </h1>
                 <p>
-                  Выбери миссию, опубликуй ролик в TikTok и пришли ссылку.
-                  За принятые видео ты получишь баллы на подарки.
+                  {parent ? "Выберите миссию и отправьте подтверждение. После принятия задания баллы сразу появятся в кабинете." : "Выбери миссию, опубликуй ролик на подходящей платформе и пришли ссылку. За принятые видео ты получишь баллы на подарки."}
                 </p>
                 <div className="hero-actions">
                   <button
@@ -553,15 +562,14 @@ function App() {
                   </span>
                 </button>
               </section>
-              <StartGuide
+              {!parent && <StartGuide
                 submitted={Boolean(personal?.submissions.length)}
                 limit={config.weekly_limit}
-              />
+              />}
               <section className="catalog-heading" id="mission-catalog">
-                <h2>Что хочешь снять?</h2>
+                <h2>{parent ? "Выберите задание" : "Что хочешь снять?"}</h2>
                 <p>
-                  До {config.weekly_limit} роликов в неделю на все миссии
-                  вместе. Неделя — с понедельника по воскресенье, по Москве.
+                  {parent ? "Выполняйте любые доступные миссии — дневного и недельного лимита нет." : `До ${config.weekly_limit} роликов в неделю на все миссии вместе. Неделя — с понедельника по воскресенье, по Москве.`}
                 </p>
                 <div
                   className="mission-filters"
@@ -584,6 +592,8 @@ function App() {
                   ))}
                 </div>
               </section>
+              {parent && <div className="notice">Выполняйте задания без недельного лимита. Каждую миссию можно пройти один раз. После отказа разрешено исправление.</div>}
+              {!missions.length && <Empty icon={Target} title="Миссии скоро появятся">Администратор добавит задания этого трека.</Empty>}
               <div className="mission-grid">
                 {missions
                   .filter(
@@ -608,8 +618,8 @@ function App() {
                         <p>{missionTeaser(mission)}</p>
                         <div className="mission-reward">
                           <strong>{mission.base} баллов</strong>
-                          <span>за принятый ролик</span>
-                          <small>
+                          <span>{parent ? "за принятое задание" : "за принятый ролик"}</span>
+                          {!parent && <small>
                             Ещё до{" "}
                             {Math.max(
                               mission.bonus1,
@@ -617,7 +627,7 @@ function App() {
                               mission.bonus3,
                             )}{" "}
                             баллов — за просмотры за 14 дней
-                          </small>
+                          </small>}
                         </div>
                         <div className="card-actions">
                           <button
@@ -628,14 +638,14 @@ function App() {
                           >
                             Подробнее
                           </button>
-                          <button
+                          <button disabled={parent && personal?.completed_missions?.some((m: Row)=>m.mission_id === mission.id)}
                             onClick={() => {
                               if (requireUser())
                                 setModal({ type: "submit", mission, key: requestKey() });
                             }}
                           >
                             <Plus size={17} />
-                            Отправить ролик
+                            {parent ? (personal?.completed_missions?.some((m: Row)=>m.mission_id===mission.id) ? "Уже отправлено" : "Выполнить задание") : "Отправить ролик"}
                           </button>
                         </div>
                       </article>
@@ -669,8 +679,9 @@ function App() {
                     ? `Привет, ${user.name.split(" ")[0]}!`
                     : "Твой личный кабинет"
                 }
-                text="Здесь — твои баллы, статус проверки роликов и оформленные подарки."
+                text={parent ? "Твои задания, баллы и подарки родительского трека." : "Здесь — твои баллы, статус проверки роликов и оформленные подарки."}
               />
+              {user && <div className="track-badge">Трек: <b>{parent ? "Родитель" : "Ученик"}</b><small>Для смены трека обратись к администратору</small></div>}
               {user && ["admin", "moderator"].includes(user.role) && (
                 <button
                   className="secondary owner-access"
@@ -693,7 +704,7 @@ function App() {
                       <button onClick={() => navigate("market")}>
                         Выбрать подарок <ShoppingBag size={18} />
                       </button>
-                      <div className="balance-progress">
+                      {!parent && <div className="balance-progress">
                         <button onClick={() => navigate("top")}>
                           <Crown size={17} />
                           {user.top_at ? "Топ-Амбассадор · статус получен" : "До статуса Топ-Амбассадора"}
@@ -708,11 +719,11 @@ function App() {
                             <progress value={Math.min(value, goal)} max={goal} />
                           </label>
                         ))}
-                      </div>
+                      </div>}
                     </section>
                     <section className="panel profile-videos">
                       <h3>
-                        Твои видео <Film size={19} />
+                        {parent ? "Твои задания" : "Твои видео"} <Film size={19} />
                       </h3>
                       <div className="video-counts">
                         {[
@@ -734,13 +745,13 @@ function App() {
                   </div>
                   <section className="panel">
                     <div className="panel-heading">
-                      <h3>Мои ролики</h3>
+                      <h3>{parent ? "Мои задания" : "Мои ролики"}</h3>
                       <button
                         className="text-button"
                         onClick={() => navigate("missions")}
                       >
                         <Plus size={17} />
-                        Новый ролик
+                        {parent ? "Новое задание" : "Новый ролик"}
                       </button>
                     </div>
                     {personal.submissions.length ? (
@@ -752,11 +763,11 @@ function App() {
                             </IconBox>
                             <div className="record-content">
                               <b>{s.mission_title}</b>
-                              <a href={s.url} target="_blank" rel="noreferrer">
-                                Открыть ролик <ExternalLink size={12} />
-                              </a>
+                              {s.url && <a href={s.url} target="_blank" rel="noreferrer">Открыть публикацию <ExternalLink size={12} /></a>}
+                              {s.comment && <small>{s.comment}</small>}
+                              {s.attachment_id && <Attachment id={s.attachment_id} />}
                               {s.reason && <small>{s.reason}</small>}
-                              {s.status === "approved" && (
+                              {!parent && s.status === "approved" && (
                                 <small>
                                   {s.views === null
                                     ? `Итоговая проверка с ${date(s.payout_due_at)} МСК`
@@ -786,8 +797,8 @@ function App() {
                         ))}
                       </div>
                     ) : (
-                      <Empty title="Здесь появятся твои ролики">
-                        Выбери миссию и отправь первую ссылку на проверку.
+                      <Empty title={parent ? "Здесь появятся твои задания" : "Здесь появятся твои ролики"}>
+                        {parent ? "Выбери миссию и отправь первое подтверждение выполнения." : "Выбери миссию и отправь первую ссылку на проверку."}
                       </Empty>
                     )}
                   </section>
@@ -814,7 +825,7 @@ function App() {
                       ))
                     ) : (
                       <Empty icon={Gift} title="Первый подарок ещё впереди">
-                        Копи баллы за ролики и заглядывай в маркет.
+                        {parent ? "Выполняй задания и выбирай подарки в родительском маркете." : "Копи баллы за ролики и заглядывай в маркет."}
                       </Empty>
                     )}
                   </section>
@@ -840,13 +851,13 @@ function App() {
                       ))
                     ) : (
                       <p className="muted">
-                        Начисления появятся после проверки первого ролика.
+                        {parent ? "Баллы появятся после принятия задания администратором." : "Начисления появятся после проверки первого ролика."}
                       </p>
                     )}
                   </section>
                 </>
               )}
-              <ProfileHelp weeklyLimit={config.weekly_limit} topVideos={config.top_videos}
+              <ProfileHelp parent={parent} weeklyLimit={config.weekly_limit} topVideos={config.top_videos}
                 topViews={config.top_views} chat={config.support_chat_url} />
             </>
           )}
@@ -867,6 +878,7 @@ function App() {
                   </button>
                 )}
               </div>
+              {!products.length && <Empty icon={Gift} title="Подарки скоро появятся">Администратор добавит подарки для этого трека.</Empty>}
               <div className="product-grid market-catalog">
                 {products.map((p) => (
                     <Product
@@ -880,7 +892,7 @@ function App() {
                     />
                   ))}
               </div>
-              <div className="market-footnote">
+              {!parent && <div className="market-footnote">
                 <span>
                   Техника достаётся первому, кто оформит обмен при выполнении
                   всех условий. Статус не гарантирует наличие приза.
@@ -888,10 +900,10 @@ function App() {
                 <button className="text-button" onClick={() => navigate("top")}>
                   Как получить топ-статус <ChevronRight size={16} />
                 </button>
-              </div>
+              </div>}
             </>
           )}
-          {tab === "top" && (
+          {!parent && tab === "top" && (
             <>
               <PageTitle
                 eyebrow="СОЗДАВАЙ БОЛЬШЕ. ПОЛУЧАЙ БОЛЬШЕ."
@@ -1121,7 +1133,7 @@ function App() {
         </main>
       </div>
       <nav className="mobile-nav" aria-label="Разделы клуба">
-        {tabs.map((t) => (
+        {visibleTabs.map((t) => (
           <button
             key={t.id}
             className={tab === t.id ? "active" : ""}
@@ -1145,7 +1157,7 @@ function App() {
             modal.type === "details"
               ? modal.mission.title
               : modal.type === "submit"
-                ? "Отправить ролик"
+                ? (parent ? "Отправить задание" : "Отправить ролик")
                 : modal.type === "redeem"
                   ? "Забираем подарок?"
                   : modal.type === "rules"
@@ -1188,7 +1200,7 @@ function App() {
                 }}
               >
                 <Plus size={18} />
-                Отправить ролик
+                {parent ? "Выполнить задание" : "Отправить ролик"}
               </button>
             </>
           )}
@@ -1198,8 +1210,8 @@ function App() {
               busy={busy}
               submit={(data) =>
                 action(
-                  () => api("/submissions", data, modal.key),
-                  "Ролик отправлен на проверку",
+                  async () => { const {file,...fields}=data; if(file) { if(modal.uploadFile!==file){modal.uploadFile=file;modal.uploadKey=requestKey();} fields.attachment_id=await uploadScreenshot(file,modal.uploadKey); } return api("/submissions", fields, modal.key); },
+                  parent ? "Задание отправлено на проверку" : "Ролик отправлен на проверку",
                 )
               }
             />
@@ -1229,7 +1241,8 @@ function App() {
               </button>
             </>
           )}
-          {modal.type === "rules" && (
+          {modal.type === "rules" && parent && <div className="rich-text"><p>Выбери миссию, выполни условия и отправь подтверждение: факт, ссылку или скриншот — как указано в задании.</p><p>Заданий в день и неделю может быть сколько угодно. Одну миссию можно выполнить один раз. Если работу отклонили, исправь её и отправь снова.</p><p>Баллы начисляются сразу после принятия администратором и тратятся только в родительском маркете. Топ-амбассадорства в этом треке нет.</p></div>}
+          {modal.type === "rules" && !parent && (
             <>
               <div className="steps">
                 {[
@@ -1363,8 +1376,8 @@ function Product({
           {
             ok: Boolean(user && user.accepted >= p.min_videos),
             text: user
-              ? `Принято роликов: ${user.accepted} из ${p.min_videos}`
-              : `От ${p.min_videos} принятых роликов`,
+              ? `${p.track === "parent" ? "Принято заданий" : "Принято роликов"}: ${user.accepted} из ${p.min_videos}`
+              : `От ${p.min_videos} принятых ${p.track === "parent" ? "заданий" : "роликов"}`,
           },
         ]
       : []),
@@ -1460,6 +1473,7 @@ function Product({
   );
 }
 function RewardTable({ mission: m }: { mission: Row }) {
+  if (m.track === "parent") return <p className="notice">{m.base} баллов сразу после принятия задания администратором.</p>;
   return (
     <div className="reward-table">
       <h3>Сколько баллов получишь</h3>
@@ -1492,6 +1506,17 @@ function Submit({
   const [url, setUrl] = useState(""),
     [published, setPublished] = useState(""),
     [confirmed, setConfirmed] = useState(false);
+  const [comment,setComment] = useState("");
+  const [file,setFile] = useState<File | null>(null);
+  if (mission.track === "parent") return <form onSubmit={e=>{e.preventDefault();submit({mission_id:mission.id,url,comment,confirmed,file});}}>
+    <p className="form-mission">{mission.title}</p><p>{mission.base} баллов после принятия. Видеоролик нужен только если это прямо указано в условиях.</p>
+    {mission.proof_type === "link" && <Field label="Ссылка на выполненное задание"><input type="url" required value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://…" /></Field>}
+    <Field label="Что выполнено"><textarea maxLength={2000} rows={4} value={comment} onChange={e=>setComment(e.target.value)} placeholder="Коротко опишите результат — это поможет проверке" /></Field>
+    <Field label={mission.proof_type === "screenshot" ? "Скриншот — обязательно" : "Скриншот — по желанию"} hint="PNG, JPEG или WebP, исходный файл до 8 МБ. Большие изображения сожмём перед отправкой."><input type="file" accept="image/png,image/jpeg,image/webp" required={mission.proof_type === "screenshot"} onChange={e=>setFile(e.target.files?.[0] || null)} /></Field>
+    <Toggle label="Задание выполнено, подтверждение соответствует условиям" checked={confirmed} onChange={setConfirmed} />
+    <p className="small muted">При отказе можно исправить работу и отправить повторно. Принятое задание повторно не оплачивается.</p>
+    <button className="wide" disabled={busy || !confirmed}>{busy ? "Отправляем…" : "Отправить на проверку"}</button>
+  </form>;
   return (
     <form
       onSubmit={(e) => {
@@ -1506,20 +1531,20 @@ function Submit({
     >
       <p className="form-mission">{mission.title}</p>
       <ol className="submit-checklist">
-        <li>Ролик уже опубликован в открытом профиле TikTok.</li>
+        <li>Ролик уже опубликован в открытом профиле на выбранной платформе.</li>
         <li>В описании есть #Фоксфорд, требования миссии выполнены.</li>
         <li>Скопируй полную ссылку на ролик и укажи время публикации.</li>
       </ol>
       <Field
         label="Ссылка на опубликованный ролик"
-        hint="Если ссылка начинается с vm.tiktok.com, открой её в браузере и скопируй полный адрес ролика."
+        hint="YouTube, VK, TikTok, Telegram, Reels, Rutube, Дзен или другая платформа. Используй прямую ссылку на публикацию."
       >
         <input
           type="url"
           required
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          placeholder="https://www.tiktok.com/@…/video/…"
+          placeholder="https://…"
         />
       </Field>
       <Field
@@ -1582,7 +1607,7 @@ function StartGuide({
         <li>
           <b>Опубликуй ролик</b>
           <p>
-            TikTok, открытый профиль, #Фоксфорд. Затем отправь нам ссылку. До{" "}
+            Выбранная платформа, открытый профиль, #Фоксфорд. Затем отправь нам ссылку. До{" "}
             {limit} видео в неделю.
           </p>
         </li>

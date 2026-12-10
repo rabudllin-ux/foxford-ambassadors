@@ -9,7 +9,7 @@ const git = (...args) => execFileSync("git", args, {
 }).trim();
 
 try {
-  if (git("status", "--porcelain", "--untracked-files=normal"))
+  if (git("status", "--porcelain", "--untracked-files=no"))
     throw new Error("Сначала сохраните изменения коммитом: архив собирается из HEAD, а не из рабочей папки.");
   execFileSync(process.execPath, [fileURLToPath(new URL("serverless-reference.mjs", import.meta.url)), "--check"], { cwd: root, stdio: "inherit" });
   const revision = git("rev-parse", "HEAD");
