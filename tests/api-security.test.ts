@@ -58,7 +58,7 @@ function fixture(t: any) {
 
 test("member cannot access any owner API; foreign origins and forged identity are rejected", async t => {
   const f=fixture(t);
-  for (const path of ["/admin/overview","/admin/settings","/admin/adjust","/admin/orders","/admin/resets/cancel","/admin/review","/admin/views","/admin/missions","/admin/products"])
+  for (const path of ["/admin/overview","/admin/settings","/admin/adjust","/admin/orders","/admin/resets/cancel","/admin/review","/admin/views","/admin/missions","/admin/products","/admin/access"])
     assert.equal((await f.call(path,path.endsWith("overview")?undefined:{},2)).status,403,path);
   assert.equal((await f.call("/me",undefined,1,randomUUID(),{Origin:"https://evil.test"})).status,403);
   assert.equal((await f.call("/me",undefined,1,randomUUID(),{Authorization:auth(1).replace("Security","Forged")})).status,401);
@@ -297,4 +297,65 @@ test("student period reset cannot spend parent balances, restock parent gifts or
   assert.equal(f.row("SELECT points FROM parent_wallets WHERE user_id='2'").points,600);
   assert.equal(f.row("SELECT stock FROM products WHERE id='parent-tech'").stock,1);
   assert.equal(f.row("SELECT count(*) n FROM notifications WHERE user_id='2'").n,0);
+});
+
+test("only owner grants/revokes admin access; reviewer and manager cannot escalate or change the owner",async t=>{
+  const f=fixture(t);await f.call("/track",{track:"parent"},2);
+  assert.equal((await f.call("/admin/access",{user_id:"2",access:"admin",expected_version:1,reason:"Сам себе доступ",owner:true},2)).status,403);
+  assert.equal((await f.call("/admin/access",{user_id:"1",access:"member",expected_version:1,reason:"Отзыв владельца"})).status,403);
+  const grant={user_id:"2",access:"moderator",expected_version:1,reason:"Проверка родительских работ"};
+  const key=randomUUID();
+  assert.equal((await f.call("/admin/access",grant,1,key,parentHeaders)).status,200);
+  assert.equal((await f.call("/admin/access",grant,1,key,parentHeaders)).status,200);
+  assert.equal(f.row("SELECT access_version FROM users WHERE id='2'").access_version,2);
+  assert.equal(f.row("SELECT count(*) n FROM operations WHERE kind='role_change'").n,1);
+  assert.equal((await f.call("/admin/overview",undefined,2)).status,200);
+  assert.equal((await f.call("/admin/overview",undefined,2,randomUUID(),parentHeaders)).status,200);
+  assert.equal((await f.call("/admin/access",undefined,2)).status,403);
+  assert.equal((await f.call("/admin/settings",{},2)).status,403);
+  assert.equal((await f.call("/admin/access",{...grant,access:"admin",expected_version:2},2)).status,403);
+  assert.equal((await f.call("/admin/access",{...grant,access:"admin"})).status,409);
+  assert.equal((await f.call("/admin/access",{...grant,access:"admin"},1,key)).status,409);
+  assert.equal((await f.call("/admin/access",{...grant,access:"admin",expected_version:2})).status,200);
+  assert.equal(f.row("SELECT can_manage FROM users WHERE id='2'").can_manage,1);
+  const overview=await f.call("/admin/overview",undefined,2);
+  assert.equal(overview.status,200);assert.ok(overview.data.users.length>0);
+  assert.equal((await f.call("/admin/settings",{...overview.data.settings,notice:"Изменено администратором"},2)).status,200);
+  assert.equal((await f.call("/admin/access",undefined,2)).status,403);
+  assert.equal((await f.call("/admin/access",{...grant,user_id:"1",access:"admin",expected_version:1},2)).status,403);
+  f.db.exec("UPDATE parent_wallets SET points=70 WHERE user_id='2'");
+  assert.equal((await f.call("/admin/access",{...grant,access:"member",expected_version:3,reason:"Работа завершена"})).status,200);
+  assert.equal((await f.call("/admin/overview",undefined,2)).status,403);
+  assert.equal((await f.call("/admin/settings",{},2)).status,403);
+  assert.equal((await f.call("/me",undefined,2)).data.user.points,70);
+  assert.equal(f.row("SELECT can_manage FROM users WHERE id='2'").can_manage,0);
+});
+
+test("access roster searches all tracks, escapes wildcards and paginates beyond the participant dashboard",async t=>{
+  const f=fixture(t);await f.call("/me");
+  const insert=f.db.prepare("INSERT INTO users(id,name,username,track,role) VALUES(?,?,?,?,?)");
+  for(let i=2;i<48;i++)insert.run(String(i),"Участник "+i,"person_"+i,i%2?"student":"parent","member");
+  const first=(await f.call("/admin/access")).data;
+  assert.equal(first.users.length,40);assert.equal(first.has_more,true);
+  const second=(await f.call("/admin/access?offset=40")).data;
+  assert.equal(second.users.length,7);assert.equal(second.has_more,false);
+  assert.equal(new Set([...first.users,...second.users].map((u:any)=>u.id)).size,47);
+  assert.equal([...first.users,...second.users].find((u:any)=>u.id==='1').owner,true);
+  const found=(await f.call("/admin/access?q=2")).data.users;
+  assert.equal(found.length,1);assert.equal(found[0].track,"parent");
+  const username=(await f.call("/admin/access?q=%40person_47")).data.users;
+  assert.equal(username.length,1);assert.equal(username[0].id,"47");
+  assert.equal((await f.call("/admin/access?q=%25")).data.users.length,0);
+  assert.equal((await f.call("/admin/access?offset=-1")).status,400);
+  assert.equal((await f.call("/admin/access",{user_id:"999999",access:"moderator",expected_version:1,reason:"Новый сотрудник"})).status,404);
+});
+
+test("existing reviewer-admin roles never silently gain program management after migration",async t=>{
+  const f=fixture(t);await f.call("/me",undefined,2);
+  f.db.exec("UPDATE users SET role='admin' WHERE id='2'");
+  assert.equal(f.row("SELECT can_manage FROM users WHERE id='2'").can_manage,0);
+  assert.equal((await f.call("/admin/overview",undefined,2)).status,200);
+  assert.deepEqual((await f.call("/admin/overview",undefined,2)).data.users,[]);
+  assert.equal((await f.call("/admin/settings",{},2)).status,403);
+  assert.equal((await f.call("/admin/access",undefined,2)).status,403);
 });

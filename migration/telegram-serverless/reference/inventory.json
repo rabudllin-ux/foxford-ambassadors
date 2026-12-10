@@ -36,6 +36,10 @@
     {
       "name": "0009_parent_student_tracks.sql",
       "sha256": "2053afba5f7af0ca003c44d383e5f5dc85a95c63a46eb6bfe6e380dc9370917b"
+    },
+    {
+      "name": "0010_admin_access.sql",
+      "sha256": "0594d14c16966193b6e1ad7ac5ba3da785bd3b32f058bb3d727472dc73b4fa41"
     }
   ],
   "seed_mission_start_reference": "2026-11-27T00:00:00.000Z",
@@ -183,6 +187,22 @@
           "type": "INTEGER",
           "notnull": 1,
           "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "cid": 14,
+          "name": "can_manage",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "cid": 15,
+          "name": "access_version",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": "1",
           "pk": 0
         }
       ],
@@ -1190,6 +1210,7 @@
     "parent_spin",
     "parent_settings_update",
     "reset_points",
-    "cancel_reset_atomically"
+    "cancel_reset_atomically",
+    "change_admin_access"
   ]
 }

@@ -13,6 +13,7 @@ import {
 import { api, date, format, requestKey } from "./api";
 import "./admin.css";
 import { Attachment } from "./Attachment";
+import { AccessManager } from "./AccessManager";
 type Row = Record<string, any>;
 const sections = [
   ["queue", "Ролики"],
@@ -20,6 +21,7 @@ const sections = [
   ["market", "Маркет"],
   ["orders", "Обмены"],
   ["users", "Участники"],
+  ["access", "Доступы"],
   ["wheel", "Колесо"],
   ["settings", "Правила"],
   ["resets", "Периоды"],
@@ -159,7 +161,8 @@ export function Admin({
   const setConfigField = (name: string, value: any) =>
     setConfig((old) => ({ ...old, [name]: value }));
   const owner = user.owner;
-  const availableSections = sections.filter(([id]) => (!parent || id !== "resets") && (owner || id === "queue" || id === "audit")).map(([id,label])=>[id,parent && id === "queue" ? "Задания" : label]);
+  const manager = owner || user.role === "admin" && user.can_manage;
+  const availableSections = sections.filter(([id]) => (id !== "access" || owner) && (!parent || id !== "resets") && (manager || id === "queue" || id === "audit")).map(([id,label])=>[id,parent && id === "queue" ? "Задания" : label]);
   function openSection(id: string) {
     setSection(id);
     setError("");
@@ -188,7 +191,7 @@ export function Admin({
       </div>
       <nav className="track-tabs" aria-label="Треки программы">{[["student","ТРЕК «УЧЕНИК»"],["parent","ТРЕК «РОДИТЕЛЬ»"]].map(([id,label])=><button key={id} disabled={busy} className={track===id?"active":"secondary"} aria-pressed={track===id} onClick={()=>setTrack(id)}>{label}</button>)}</nav>
       <p className="small muted">Сейчас выбран {parent ? "родительский" : "ученический"} трек. Миссии, баллы, подарки и настройки других треков не изменяются.</p>
-      {owner && <dl className="admin-metrics">
+      {manager && <dl className="admin-metrics">
         {[
           ["Участников", data.totals.users],
           [parent ? "Выполнено заданий" : "Принято роликов", data.totals.accepted],
@@ -464,6 +467,7 @@ export function Admin({
           ))}
         </section>
       )}
+      {section === "access" && owner && <AccessManager onError={onError} onSuccess={onSuccess} />}
       {section === "users" && (
         <section className="panel">
           <h3>Участники</h3>

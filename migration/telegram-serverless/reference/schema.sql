@@ -9,7 +9,7 @@ CREATE TABLE users (
  views INTEGER NOT NULL DEFAULT 0 CHECK(views>=0), top_at TEXT, inviter TEXT REFERENCES users(id),
  role TEXT NOT NULL DEFAULT 'member' CHECK(role IN ('member','moderator','admin')),
  created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-, track TEXT NOT NULL DEFAULT 'student' CHECK(track IN('student','parent')), track_chosen INTEGER NOT NULL DEFAULT 0 CHECK(track_chosen IN(0,1)));
+, track TEXT NOT NULL DEFAULT 'student' CHECK(track IN('student','parent')), track_chosen INTEGER NOT NULL DEFAULT 0 CHECK(track_chosen IN(0,1)), can_manage INTEGER NOT NULL DEFAULT 0 CHECK(can_manage IN(0,1)), access_version INTEGER NOT NULL DEFAULT 1 CHECK(access_version>0));
 
 CREATE TABLE missions (
  id TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL, difficulty TEXT NOT NULL CHECK(difficulty IN ('simple','complex')),

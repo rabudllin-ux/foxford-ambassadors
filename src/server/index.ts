@@ -113,8 +113,11 @@ async function userFor(request: Request, env: Env): Promise<Row> {
     owner: user.id === env.OWNER_TELEGRAM_ID,
   };
 }
-function admin(user: Row, owner = false) {
-  if (owner ? !user.owner : !["admin", "moderator"].includes(user.role))
+function canManage(user: Row) {
+  return Boolean(user.owner || user.role === "admin" && user.can_manage);
+}
+function admin(user: Row, manage = false) {
+  if (manage ? !canManage(user) : !["admin", "moderator"].includes(user.role))
     fail("Недостаточно прав.", 403);
 }
 function keyFor(request: Request) {
@@ -388,7 +391,7 @@ async function api(request: Request, env: Env): Promise<Response> {
   user.track = adminTrack;
   if (method === "GET" && path === "/api/admin/overview") {
     // Reviewers need videos and review history, never certificate codes or wallets.
-    const owner = Boolean(user.owner);
+    const owner = canManage(user);
     return json({
       ...(await publicData(env,adminTrack)),
       all_missions: await rows(
@@ -426,7 +429,36 @@ async function api(request: Request, env: Env): Promise<Response> {
       ) : { users: 0, points: 0, accepted: 0, views: 0 },
     });
   }
+  if (method === "GET" && path === "/api/admin/access") {
+    if (!user.owner) fail("Назначать доступы может только владелец.",403);
+    const query = textField(url.searchParams.get("q") || "", "Поиск", 100,0).replace(/^@/,"");
+    const offset = integer(Number(url.searchParams.get("offset") || 0),"Страница",0,1000000);
+    const pattern = "%" + query.replace(/[\\%_]/g,"\\$&") + "%";
+    const numeric = /^\d+$/.test(query);
+    const condition = !query ? "1=1" : numeric ? "id=?" : "username LIKE ? ESCAPE '\\'";
+    const users = await rows(env,
+      "SELECT id,name,username,role,can_manage,access_version,track FROM users WHERE "+condition+" ORDER BY created_at DESC,id DESC LIMIT 41 OFFSET ?",
+      ...(!query ? [] : [numeric ? query : pattern]),offset);
+    const audit = await rows(env,"SELECT id,actor,target,data,created_at FROM operations WHERE kind='role_change' ORDER BY created_at DESC,id DESC LIMIT 20");
+    return json({ users: users.slice(0,40).map(row=>({...row,owner:row.id===env.OWNER_TELEGRAM_ID})),has_more:users.length>40,offset,audit });
+  }
   const b = await body(request);
+  if (method === "POST" && path === "/api/admin/access") {
+    if (!user.owner) fail("Назначать доступы может только владелец.",403);
+    const target = textField(b.user_id,"Telegram ID",32);
+    if (target === env.OWNER_TELEGRAM_ID) fail("Доступ владельца защищён и не меняется через админку.",403);
+    if (!["member","moderator","admin"].includes(b.access)) fail("Выберите уровень доступа.");
+    const current = await first(env,"SELECT role,can_manage,access_version FROM users WHERE id=?",target);
+    if (!current) fail("Участник не найден. Попросите его сначала открыть Mini App.",404);
+    const saved = await first(env,"SELECT * FROM operations WHERE id=?",keyFor(request));
+    if (saved && JSON.parse(saved.data).access !== b.access) fail("Ключ уже использован для другого изменения доступа.",409);
+    const previous = current!.role === "admin" && current!.can_manage ? "admin" : current!.role === "member" ? "member" : "moderator";
+    return json(await operation(env,request,user,"role_change",target,"access",{
+      access:b.access,previous,owner_id:env.OWNER_TELEGRAM_ID,
+      expected_version:integer(b.expected_version,"Версия доступа",1,1000000000),
+      reason:textField(b.reason,"Причина",1000,3),
+    },"student"));
+  }
   if (method === "POST" && path === "/api/admin/review") {
     const submission = await first(
       env,
@@ -830,6 +862,9 @@ export default {
         return json({ error: error.message }, error.status);
       const message = error instanceof Error ? error.message : "";
       const known: [string, string][] = [
+        ["ACCESS_CHANGED", "Доступ уже изменён. Обновите список и повторите действие."],
+        ["OWNER_ACCESS_PROTECTED", "Доступ владельца защищён."],
+        ["ACCESS_INVALID", "Недопустимый уровень доступа."],
         ["TRACK_CHANGED", "Трек изменился. Обновите приложение и повторите действие."],
         ["TRACK_IMMUTABLE", "Нельзя переносить миссию или подарок между треками. Создайте отдельную карточку."],
         ["MISSION_ALREADY_SUBMITTED", "Эта миссия уже на проверке или выполнена. После отказа можно отправить исправление."],
