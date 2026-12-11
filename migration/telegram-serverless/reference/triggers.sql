@@ -143,10 +143,6 @@ CREATE TRIGGER change_admin_access AFTER INSERT ON operations WHEN NEW.kind='rol
    access_version=access_version+1 WHERE id=NEW.target;
 END;
 
-CREATE TRIGGER snapshot_parent_reach AFTER INSERT ON submissions WHEN NEW.track='parent' BEGIN
- UPDATE submissions SET reach_enabled=(SELECT reach_enabled FROM missions WHERE id=NEW.mission_id),reach_terms=(SELECT reach_terms FROM missions WHERE id=NEW.mission_id) WHERE id=NEW.id;
-END;
-
 CREATE TRIGGER switch_user_track AFTER INSERT ON operations WHEN NEW.kind='track_change' BEGIN
  SELECT CASE WHEN json_extract(NEW.data,'$.track') NOT IN('student','parent') OR NOT EXISTS(SELECT 1 FROM users WHERE id=NEW.target AND track=json_extract(NEW.data,'$.expected_track')) THEN RAISE(ABORT,'TRACK_CHANGED') END;
  UPDATE users SET track=json_extract(NEW.data,'$.track'),track_chosen=1 WHERE id=NEW.target;
@@ -262,15 +258,6 @@ CREATE TRIGGER parent_reject AFTER INSERT ON operations WHEN NEW.kind='parent_re
  INSERT INTO notifications(user_id,event,track,op_id,text) SELECT NEW.target,'rejected','parent',NEW.id,'В миссии «'||mission_title||'» нужно кое-что уточнить: '||reason||'. Пожалуйста, учтите подсказку и отправьте решение ещё раз.' FROM submissions WHERE id=NEW.ref;
 END;
 
-CREATE TRIGGER parent_reach_bonus AFTER INSERT ON operations WHEN NEW.kind='parent_reach_bonus' BEGIN
- SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM submissions WHERE id=NEW.ref AND user_id=NEW.target AND track='parent' AND status='approved' AND reach_enabled=1 AND reach_settled=0 AND payout_due_at<=NEW.created_at) THEN RAISE(ABORT,'REACH_NOT_DUE_OR_SETTLED') END;
- SELECT CASE WHEN json_type(NEW.data,'$.amount')!='integer' OR json_extract(NEW.data,'$.amount') NOT BETWEEN 0 AND 1000000 OR length(trim(json_extract(NEW.data,'$.evidence')))<5 THEN RAISE(ABORT,'REACH_INVALID') END;
- UPDATE submissions SET reach_settled=1,views_bonus=json_extract(NEW.data,'$.amount'),evidence=json_extract(NEW.data,'$.evidence'),settled_by=NEW.actor WHERE id=NEW.ref;
- UPDATE parent_wallets SET points=points+json_extract(NEW.data,'$.amount') WHERE user_id=NEW.target;
- INSERT INTO ledger(user_id,op_id,currency,amount,label,track) SELECT NEW.target,NEW.id,'points',json_extract(NEW.data,'$.amount'),'Бонус за охваты: '||mission_title,'parent' FROM submissions WHERE id=NEW.ref;
- INSERT INTO notifications(user_id,event,track,op_id,text) SELECT NEW.target,'reach','parent',NEW.id,'Спасибо, что делитесь впечатлениями! Итоги миссии «'||mission_title||'»: бонус за охваты — '||json_extract(NEW.data,'$.amount')||' баллов. Подробности — в Вашем кабинете.' FROM submissions WHERE id=NEW.ref;
-END;
-
 CREATE TRIGGER parent_redeem AFTER INSERT ON operations WHEN NEW.kind='parent_redeem' BEGIN
  SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM products p JOIN parent_wallets w ON w.user_id=NEW.target WHERE p.id=NEW.ref AND p.track='parent' AND p.active=1 AND p.stock>0 AND w.points>=p.price AND w.accepted>=p.min_videos AND p.requires_top=0) THEN RAISE(ABORT,'REDEEM_UNAVAILABLE') END;
  SELECT CASE WHEN (SELECT price FROM products WHERE id=NEW.ref)!=json_extract(NEW.data,'$.expected_price') THEN RAISE(ABORT,'PRICE_CHANGED') END;
@@ -338,3 +325,26 @@ CREATE TRIGGER notify_cancelled_exchange AFTER INSERT ON operations WHEN NEW.kin
 END;
 
 CREATE TRIGGER no_parent_attempts BEFORE INSERT ON operations WHEN NEW.kind='parent_adjust' AND json_extract(NEW.data,'$.currency')!='points' BEGIN SELECT RAISE(ABORT,'PARENT_WHEEL_DISABLED'); END;
+
+CREATE TRIGGER snapshot_parent_reach AFTER INSERT ON submissions WHEN NEW.track='parent' BEGIN
+ UPDATE submissions SET reach_table=(SELECT reach_table FROM missions WHERE id=NEW.mission_id),reach_enabled=(SELECT reach_enabled FROM missions WHERE id=NEW.mission_id),reach_terms=(SELECT reach_terms FROM missions WHERE id=NEW.mission_id) WHERE id=NEW.id;
+END;
+
+CREATE TRIGGER parent_reach_bonus AFTER INSERT ON operations WHEN NEW.kind='parent_reach_bonus' BEGIN
+ SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM submissions WHERE id=NEW.ref AND user_id=NEW.target AND track='parent' AND status='approved' AND reach_enabled=1 AND reach_settled=0 AND payout_due_at<=NEW.created_at) THEN RAISE(ABORT,'REACH_NOT_DUE_OR_SETTLED') END;
+ SELECT CASE WHEN json_type(NEW.data,'$.amount')!='integer' OR json_extract(NEW.data,'$.amount') NOT BETWEEN 0 AND 1000000 OR length(trim(json_extract(NEW.data,'$.evidence')))<5 THEN RAISE(ABORT,'REACH_INVALID') END;
+ SELECT CASE WHEN EXISTS(
+   SELECT 1 FROM submissions WHERE id=NEW.ref AND reach_table=1 AND (
+     coalesce(json_type(NEW.data,'$.reach_count'),'')!='integer'
+     OR json_extract(NEW.data,'$.reach_count') NOT BETWEEN 0 AND 1000000000
+     OR json_extract(NEW.data,'$.amount') != CASE
+       WHEN json_extract(NEW.data,'$.reach_count')>=5000 THEN bonus3
+       WHEN json_extract(NEW.data,'$.reach_count')>=2000 THEN bonus2
+       WHEN json_extract(NEW.data,'$.reach_count')>=500 THEN bonus1 ELSE 0 END
+   )
+ ) THEN RAISE(ABORT,'REACH_INVALID') END;
+ UPDATE submissions SET reach_count=json_extract(NEW.data,'$.reach_count'),reach_settled=1,views_bonus=json_extract(NEW.data,'$.amount'),evidence=json_extract(NEW.data,'$.evidence'),settled_by=NEW.actor WHERE id=NEW.ref;
+ UPDATE parent_wallets SET points=points+json_extract(NEW.data,'$.amount') WHERE user_id=NEW.target;
+ INSERT INTO ledger(user_id,op_id,currency,amount,label,track) SELECT NEW.target,NEW.id,'points',json_extract(NEW.data,'$.amount'),'Бонус за охваты: '||mission_title,'parent' FROM submissions WHERE id=NEW.ref;
+ INSERT INTO notifications(user_id,event,track,op_id,text) SELECT NEW.target,'reach','parent',NEW.id,'Спасибо, что делитесь впечатлениями! Итоги миссии «'||mission_title||'»: бонус за охваты — '||json_extract(NEW.data,'$.amount')||' баллов. Подробности — в Вашем кабинете.' FROM submissions WHERE id=NEW.ref;
+END;

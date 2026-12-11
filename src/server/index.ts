@@ -1,3 +1,4 @@
+import { auditActions, auditCategories, reachBonus } from "./program";
 import { verifyTelegram } from "./auth";
 import { HttpError, readJsonBody as body, secureResponse, boundedBytes } from "./security";
 import {
@@ -199,6 +200,10 @@ async function me(env: Env, user: Row) {
     FROM submissions WHERE user_id=? AND track=? GROUP BY mission_id`, user.id, user.track);
   return {
     user,
+    parent_earned: user.track === "parent" ? (await first(env, `
+      SELECT coalesce(sum(l.amount),0) AS total FROM ledger l JOIN operations o ON o.id=l.op_id
+      WHERE l.user_id=? AND l.track='parent' AND l.currency='points' AND l.amount>0
+        AND o.kind IN ('parent_approve','parent_reach_bonus','parent_adjust')`,user.id))?.total : null,
     video_counts: await first(env,
       "SELECT count(CASE WHEN status='pending' THEN 1 END) AS pending, count(CASE WHEN status='rejected' THEN 1 END) AS rejected FROM submissions WHERE user_id=? AND track=?",
       user.id,user.track,
@@ -441,7 +446,7 @@ async function api(request: Request, env: Env): Promise<Response> {
       ) : [],
       totals: owner ? await first(
         env,
-        adminTrack === "parent" ? "SELECT count(*) AS users,sum(w.points) AS points,sum(w.accepted) AS accepted,0 AS views FROM users u JOIN parent_wallets w ON w.user_id=u.id WHERE u.track='parent'" : "SELECT count(*) AS users,sum(points) AS points,sum(accepted) AS accepted,sum(views) AS views FROM users WHERE track='student'",
+        adminTrack === "parent" ? "SELECT count(*) AS users,sum(w.points) AS points,sum(w.accepted) AS accepted,0 AS views,(SELECT count(*) FROM submissions WHERE track='parent' AND status='pending') AS pending FROM users u JOIN parent_wallets w ON w.user_id=u.id WHERE u.track='parent'" : "SELECT count(*) AS users,sum(points) AS points,sum(accepted) AS accepted,sum(views) AS views FROM users WHERE track='student'",
       ) : { users: 0, points: 0, accepted: 0, views: 0 },
     });
   }
@@ -474,11 +479,75 @@ async function api(request: Request, env: Env): Promise<Response> {
     }
     return json({id});
   }
+  if (method === "GET" && path === "/api/admin/activity") {
+    const list = url.searchParams.get("list");
+    if (list !== "submissions" && list !== "orders") fail("Выберите список.");
+    if (list === "orders") admin(user,true);
+    const status = url.searchParams.get("status") || "all";
+    const filterViews = list === "submissions" && adminTrack === "student" && status === "views";
+    const statuses = list === "orders" ? ["pending","processing","delivered","cancelled"] : ["pending","approved","rejected"];
+    if (status !== "all" && !filterViews && !statuses.includes(status)) fail("Выберите статус.");
+    const offset = integer(Number(url.searchParams.get("offset") || 0),"Страница",0,1000000);
+    const direction = url.searchParams.get("order") === "oldest" ? "ASC" : "DESC";
+    const condition = filterViews
+      ? "AND s.status='approved' AND s.views IS NULL AND s.payout_due_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now')"
+      : "AND (?='all' OR s.status=?)";
+    const entries = await rows(env, `SELECT s.*,u.name AS user_name FROM ${list} s JOIN users u ON u.id=s.user_id
+      WHERE s.track=? ${condition} ORDER BY s.created_at ${direction},s.id ${direction} LIMIT 51 OFFSET ?`,
+      adminTrack,...(filterViews ? [] : [status,status]),offset);
+    return json({ entries:entries.slice(0,50), has_more:entries.length>50 });
+  }
+  if (method === "GET" && path === "/api/admin/participants") {
+    admin(user, true);
+    const scope = url.searchParams.get("scope") || adminTrack;
+    if (!["all", "student", "parent"].includes(scope)) fail("Выберите список участников.");
+    const q = textField(url.searchParams.get("q") || "", "Имя", 100, 0);
+    const after = textField(url.searchParams.get("after") || "", "Страница", 40, 0);
+    const list = await rows(env, `SELECT u.id,u.name,u.username,u.track,u.track_chosen,u.created_at,
+      CASE WHEN u.track='parent' THEN coalesce(w.points,0) ELSE u.points END AS points,
+      CASE WHEN u.track='parent' THEN coalesce(w.accepted,0) ELSE u.accepted END AS accepted,
+      CASE WHEN u.track='student' THEN u.views END AS views,
+      CASE WHEN u.track='student' THEN u.top_at END AS top_at,
+      CASE WHEN u.track='student' THEN u.free_spins END AS free_spins
+      FROM users u LEFT JOIN parent_wallets w ON w.user_id=u.id
+      WHERE u.id>? AND (?='all' OR (u.track=? AND (u.track_chosen=1 OR ?=1))) AND (?='' OR instr(u.name_search,?)>0)
+      ORDER BY u.id LIMIT 101`,after,scope,scope,url.searchParams.get("include_unselected") === "1" ? 1 : 0,q,q.toLowerCase());
+    return json({ users:list.slice(0,100), next:list.length>100 ? list[99].id : null });
+  }
+  if (method === "GET" && path === "/api/admin/audit") {
+    const category = url.searchParams.get("category") || "all";
+    if (category !== "all" && !auditCategories.some(([key]) => key === category)) fail("Выберите категорию журнала.");
+    const offset = integer(Number(url.searchParams.get("offset") || 0),"Страница",0,1000000);
+    const manager = canManage(user);
+    const kinds = Object.entries(auditActions)
+      .filter(([, [group]]) => (category === "all" || category === group) && (manager || group === "review"))
+      .flatMap(([kind]) => [kind,"parent_"+kind]);
+    const allActions = manager && category === "all";
+    const list = await rows(env, `SELECT o.id,o.kind,o.actor,o.target,o.created_at,
+      a.name AS actor_name,u.name AS target_name,
+      coalesce(s.mission_title,m.title,o2.product_name,p.name) AS subject
+      FROM operations o LEFT JOIN users a ON a.id=o.actor LEFT JOIN users u ON u.id=o.target
+      LEFT JOIN submissions s ON s.id=o.ref AND s.track=o.track AND o.kind IN ('approve','reject','views','parent_approve','parent_reject','parent_reach_bonus')
+      LEFT JOIN missions m ON m.id=o.ref AND m.track=o.track AND o.kind IN ('mission_update','parent_mission_update','mission_archive','parent_mission_archive')
+      LEFT JOIN orders o2 ON o2.id=CASE WHEN o.kind IN ('redeem','parent_redeem') THEN o.id ELSE o.ref END AND o2.track=o.track AND o.kind IN ('redeem','parent_redeem','order_update','parent_order_update','cancel_order','parent_cancel_order')
+      LEFT JOIN products p ON p.id=o.ref AND p.track=o.track AND o.kind IN ('product_update','parent_product_update')
+      WHERE o.track=? AND (?=1 OR o.kind IN (SELECT value FROM json_each(?)))
+      ORDER BY o.created_at DESC,o.id DESC LIMIT 51 OFFSET ?`,adminTrack,allActions ? 1 : 0,JSON.stringify(kinds),offset);
+    return json({ operations:list.slice(0,50), has_more:list.length>50 });
+  }
   if(method === "GET" && path === "/api/admin/mission-participants") {
     admin(user,true);
     const id=textField(url.searchParams.get("id"),"Миссия",80),offset=integer(Number(url.searchParams.get("offset") || 0),"Страница",0,1000000);
     const mission=await first(env,"SELECT id,title FROM missions WHERE id=? AND track=?",id,adminTrack);
     if(!mission) fail("Миссия не найдена.",404);
+    if (url.searchParams.has("after")) {
+      const after = textField(url.searchParams.get("after") || "", "Страница", 80, 0);
+      const exported = await rows(env, `SELECT s.id,s.user_id,u.name,u.username,s.status,s.created_at,
+        s.base*s.base_paid+s.views_bonus AS awarded,s.reach_count
+        FROM submissions s JOIN users u ON u.id=s.user_id WHERE s.mission_id=? AND s.track=? AND s.id>?
+        ORDER BY s.id LIMIT 101`,id,adminTrack,after);
+      return json({ mission, submissions:exported.slice(0,100), next:exported.length>100 ? exported[99].id : null });
+    }
     const list=await rows(env,"SELECT s.id,s.user_id,u.name,u.username,s.status,s.created_at FROM submissions s JOIN users u ON u.id=s.user_id WHERE s.mission_id=? AND s.track=? ORDER BY s.created_at DESC,s.id LIMIT 51 OFFSET ?",id,adminTrack,offset);
     return json({mission,submissions:list.slice(0,50),has_more:list.length>50});
   }
@@ -580,8 +649,12 @@ async function api(request: Request, env: Env): Promise<Response> {
     const submission = await first(env,"SELECT * FROM submissions WHERE id=? AND track='parent'",String(b.id));
     if (!submission) fail("Участие в миссии не найдено.",404);
     if (!user.owner && submission!.user_id === user.id) fail("Попросите другого администратора подвести итоги Вашего участия.",403);
+    const reachCount = submission!.reach_table ? integer(b.reach_count,"Количество охватов",0,1000000000) : null;
+    const amount = reachCount === null ? integer(b.amount,"Бонус за охваты",0,1000000) : reachBonus(reachCount, {
+      bonus1:submission!.bonus1, bonus2:submission!.bonus2, bonus3:submission!.bonus3,
+    });
     return json(await operation(env,request,user,"reach_bonus",submission!.user_id,submission!.id,{
-      amount:integer(b.amount,"Бонус за охваты",0,1000000),evidence:textField(b.evidence,"Итоги проверки охватов",2000,5),
+      amount, reach_count:reachCount, evidence:textField(b.evidence,"Итоги проверки охватов",2000,5),
     }));
   }
   if (method === "POST" && path === "/api/admin/track") {
@@ -605,24 +678,27 @@ async function api(request: Request, env: Env): Promise<Response> {
     if (!Array.isArray(platforms) || platforms.some((p: any) => !publicationPlatforms.includes(p))) fail("Проверьте платформы миссии.");
     if (!["simple", "complex"].includes(b.difficulty))
       fail("Выберите сложность.");
+    const usesReachTable = adminTrack === "parent" && b.reach_enabled && b.reach_table;
+    const bonus = (key: string) => adminTrack === "student" || usesReachTable ? integer(b[key], "Баллы за охваты / просмотры") : 0;
     await env.DB.batch([
       statement(
         env,
-        `INSERT INTO missions(id,title,description,difficulty,base,bonus1,bonus2,bonus3,active,position,track,proof_type,platforms,reach_enabled,reach_terms,deadline) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,description=excluded.description,difficulty=excluded.difficulty,base=excluded.base,bonus1=excluded.bonus1,bonus2=excluded.bonus2,bonus3=excluded.bonus3,active=excluded.active,position=excluded.position,proof_type=excluded.proof_type,platforms=excluded.platforms,reach_enabled=excluded.reach_enabled,reach_terms=excluded.reach_terms,deadline=excluded.deadline,version=missions.version+1`,
+        `INSERT INTO missions(id,title,description,difficulty,base,bonus1,bonus2,bonus3,active,position,track,proof_type,platforms,reach_enabled,reach_terms,deadline,reach_table) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,description=excluded.description,difficulty=excluded.difficulty,base=excluded.base,bonus1=excluded.bonus1,bonus2=excluded.bonus2,bonus3=excluded.bonus3,active=excluded.active,position=excluded.position,proof_type=excluded.proof_type,platforms=excluded.platforms,reach_enabled=excluded.reach_enabled,reach_terms=excluded.reach_terms,deadline=excluded.deadline,reach_table=excluded.reach_table,version=missions.version+1`,
         id,
         textField(b.title, "Название", 150),
         textField(b.description, "Описание", 12000),
         b.difficulty,
         integer(b.base, "Награда"),
-        adminTrack === "parent" ? 0 : integer(b.bonus1, "Бонус 500"),
-        adminTrack === "parent" ? 0 : integer(b.bonus2, "Бонус 2000"),
-        adminTrack === "parent" ? 0 : integer(b.bonus3, "Бонус 5000"),
+        bonus("bonus1"),
+        bonus("bonus2"),
+        bonus("bonus3"),
         b.active ? 1 : 0,
         integer(b.position, "Порядок", 0, 1000),
         adminTrack,proof,JSON.stringify(platforms),
         adminTrack === "parent" && b.reach_enabled ? 1 : 0,
-        adminTrack === "parent" && b.reach_enabled ? textField(b.reach_terms,"Условия бонуса за охваты",4000,5) : "",
+        adminTrack === "parent" && b.reach_enabled ? textField(b.reach_terms || "","Условия бонуса за охваты",4000,usesReachTable ? 0 : 5) : "",
         deadline?.toISOString() || null,
+        usesReachTable ? 1 : 0,
       ),
       statement(
         env,

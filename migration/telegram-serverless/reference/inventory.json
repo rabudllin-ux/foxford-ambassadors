@@ -48,6 +48,14 @@
     {
       "name": "0012_catalog_missions_messages.sql",
       "sha256": "819b6699065d3b2c911264c46f1f5d5c481353da33cb9e6cc6364084ac781868"
+    },
+    {
+      "name": "0013_parent_reach_tables.sql",
+      "sha256": "eff1012683c008252f1987a530c3695accfba80d5aa9d3e7a5119959a085912a"
+    },
+    {
+      "name": "0014_participant_name_search.sql",
+      "sha256": "abcc55a6e88dcd1023205670a89ff288aec69a9acb564af52ff32bb3f651c7cd"
     }
   ],
   "seed_mission_start_reference": "2026-11-27T00:00:00.000Z",
@@ -370,6 +378,14 @@
           "notnull": 0,
           "dflt_value": null,
           "pk": 0
+        },
+        {
+          "cid": 19,
+          "name": "reach_table",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": "0",
+          "pk": 0
         }
       ],
       "seed_rows": 5
@@ -639,6 +655,22 @@
           "type": "INTEGER",
           "notnull": 1,
           "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "cid": 33,
+          "name": "reach_table",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "cid": 34,
+          "name": "reach_count",
+          "type": "INTEGER",
+          "notnull": 0,
+          "dflt_value": null,
           "pk": 0
         }
       ],
@@ -1397,7 +1429,6 @@
     "reset_points",
     "cancel_reset_atomically",
     "change_admin_access",
-    "snapshot_parent_reach",
     "switch_user_track",
     "mission_closing_guard",
     "archive_mission",
@@ -1407,7 +1438,6 @@
     "award_views",
     "parent_approve",
     "parent_reject",
-    "parent_reach_bonus",
     "parent_redeem",
     "parent_order_update",
     "redeem_prize",
@@ -1418,6 +1448,8 @@
     "queue_broadcast",
     "notify_balance_change",
     "notify_cancelled_exchange",
-    "no_parent_attempts"
+    "no_parent_attempts",
+    "snapshot_parent_reach",
+    "parent_reach_bonus"
   ]
 }

@@ -39,6 +39,8 @@ import {
 import { api, tg, format, date, ApiError, requestKey } from "./api";
 import "./style.css";
 import "./catalog.css";
+import { StatusBadge } from "./StatusBadge";
+import { parentLevelThresholds } from "../server/program";
 import { Modal } from "./Modal";
 import { Admin } from "./Admin";
 import { Wheel, type WheelPrize } from "./Wheel";
@@ -59,14 +61,6 @@ const tabs = [
     icon: CircleDashed,
   },
 ];
-const status: Row = {
-  pending: "На проверке",
-  approved: "Принято",
-  rejected: "Нужно уточнить",
-  processing: "Готовим подарок",
-  delivered: "Выдано",
-  cancelled: "Отменено",
-};
 function Badge({
   children,
   tone = "",
@@ -600,7 +594,9 @@ function App() {
                     : "Личный кабинет"
                 }
                 text={user ? (parent ? "Родитель" : "Ученик") : "Баллы, миссии и подарки — всё под рукой."}
-              />
+              >
+                {user && <p className="profile-welcome">Добро пожаловать в амбассадорскую программу Фоксфорда! {parent ? "Выполняйте задания, копите баллы и обменивайте их на призы в разделе «Маркет»." : "Выполняй задания, копи баллы и обменивай их на призы в разделе «Маркет»."}</p>}
+              </PageTitle>
 
               {user && ["admin", "moderator"].includes(user.role) && (
                 <button
@@ -641,6 +637,7 @@ function App() {
                         ))}
                       </div>}
                     </section>
+                    {parent && <ParentLevel earned={personal.parent_earned || 0} />}
                     <section className="panel profile-videos">
                       <h3>
                         {parent ? "Ваши задания" : "Твои видео"} <Film size={19} />
@@ -663,17 +660,10 @@ function App() {
                       </div>
                     </section>
                   </div>
-                  <section className="panel">
-                    <div className="panel-heading">
-                      <h3>{parent ? "Мои задания" : "Мои ролики"}</h3>
-                      <button
-                        className="text-button"
-                        onClick={() => navigate("missions")}
-                      >
-                        <Plus size={17} />
-                        {parent ? "Новое задание" : "Новый ролик"}
-                      </button>
-                    </div>
+                  <ProfileSection title={parent ? "Мои задания" : "Мои ролики"} collapsible>
+                    <button className="text-button profile-new" onClick={() => navigate("missions")}>
+                      <Plus size={17} />{parent ? "Выбрать задание" : "Новый ролик"}
+                    </button>
                     {personal.submissions.length ? (
                       <div className="record-list">
                         {personal.submissions.map((s: Row) => (
@@ -685,7 +675,7 @@ function App() {
                               <b>{s.mission_title}</b>
                               {s.url && <a href={s.url} target="_blank" rel="noreferrer">Открыть публикацию <ExternalLink size={12} /></a>}
                               {s.comment && <small>{s.comment}</small>}
-                              {s.attachment_id && <Attachment id={s.attachment_id} />}
+                              {s.attachment_id && <ProofPhoto id={s.attachment_id} />}
                               <small>Отправлено {date(s.created_at)} МСК</small>
                               {s.reason && <small>Комментарий к проверке: {s.reason}</small>}
                               {parent && s.status === "approved" && !!s.reach_enabled && <small>{s.reach_settled ? `Бонус за охваты: ${s.views_bonus} баллов` : `Итоги по охватам — с ${date(s.payout_due_at)} МСК`}</small>}
@@ -698,17 +688,7 @@ function App() {
                               )}
                             </div>
                             <div className="record-end">
-                              <Badge
-                                tone={
-                                  s.status === "approved"
-                                    ? "green"
-                                    : s.status === "rejected"
-                                      ? "red"
-                                      : "soft"
-                                }
-                              >
-                                {status[s.status]}
-                              </Badge>
+                              <StatusBadge status={s.status} />
                               {s.status === "approved" && (s.base_paid || s.views !== null) ? (
                                 <strong>
                                   +{s.base + (s.views_bonus || 0)}
@@ -723,9 +703,8 @@ function App() {
                         {parent ? "Выберите интересную миссию и поделитесь результатом — мы подскажем, что приложить." : "Выбери миссию и отправь первую ссылку на проверку."}
                       </Empty>
                     )}
-                  </section>
-                  <section className="panel">
-                    <h3>Мои подарки</h3>
+                  </ProfileSection>
+                  <ProfileSection title="Мои подарки" collapsible={personal.orders.length > 0}>
                     {personal.orders.length ? (
                       personal.orders.map((o: Row) => (
                         <div className="record" key={o.id}>
@@ -742,7 +721,7 @@ function App() {
                               <p className="delivery">{o.delivery}</p>
                             )}
                           </div>
-                          <Badge>{o.status === "pending" ? "Обмен оформлен" : status[o.status]}</Badge>
+                          <StatusBadge status={o.status} order />
                         </div>
                       ))
                     ) : (
@@ -750,9 +729,8 @@ function App() {
                         {parent ? "Участвуйте в миссиях и выбирайте подарки за накопленные баллы." : "Копи баллы за ролики и заглядывай в маркет."}
                       </Empty>
                     )}
-                  </section>
-                  <section className="panel">
-                    <h3>История баллов</h3>
+                  </ProfileSection>
+                  <ProfileSection title="История баллов" collapsible={personal.ledger.length > 0}>
                     {personal.ledger.length ? (
                       personal.ledger.map((l: Row) => (
                         <div className="record compact" key={l.id}>
@@ -776,7 +754,7 @@ function App() {
                         {parent ? "Здесь будет история Ваших баллов: за участие в миссиях, бонусы и подарки." : "Здесь будет видно, как пополняется твоя копилка и на какие подарки ты обменял баллы."}
                       </p>
                     )}
-                  </section>
+                  </ProfileSection>
                 </>
               )}
               <ProfileHelp parent={parent} weeklyLimit={config.weekly_limit} topVideos={config.top_videos}
@@ -1217,16 +1195,19 @@ function PageTitle({
   eyebrow,
   title,
   text,
+  children,
 }: {
   eyebrow: string;
   title: string;
   text?: string;
+  children?: React.ReactNode;
 }) {
   return (
     <div className="page-title">
       <div className="eyebrow muted">{eyebrow}</div>
       <h1>{title}</h1>
       {text && <p>{text}</p>}
+      {children}
     </div>
   );
 }
@@ -1428,16 +1409,53 @@ function platformHint(mission: Row) {
   return platforms.length ? "Площадки для этой миссии: " + platforms.map(p => platformNames[p] || p).join(", ") + "." : "Для этой миссии подойдёт любая площадка с открытой ссылкой на публикацию.";
 }
 
+function ProfileSection({ title, collapsible, children }: { title: string; collapsible: boolean; children: React.ReactNode }) {
+  if (!collapsible) return <section className="panel"><h3>{title}</h3>{children}</section>;
+  return <details className="panel profile-section">
+    <summary><h3>{title}</h3><ChevronDown size={20} aria-hidden="true" /></summary>
+    {children}
+  </details>;
+}
+
+function ProofPhoto({ id }: { id: string }) {
+  const [visible, setVisible] = useState(false);
+  return <div>
+    <button className="text-button" aria-expanded={visible} onClick={() => setVisible(!visible)}>
+      {visible ? "Скрыть фото" : "Показать фото"}
+    </button>
+    {visible && <Attachment id={id} />}
+  </div>;
+}
+
+function ParentLevel({ earned }: { earned: number }) {
+  const next = parentLevelThresholds.findIndex(threshold => threshold > earned);
+  const level = next < 0 ? parentLevelThresholds.length : next;
+  const target = parentLevelThresholds[next];
+  const start = parentLevelThresholds[level - 1];
+  return <section className="panel parent-level">
+    <div><Badge tone="purple"><Star size={16} />Уровень {level} из {parentLevelThresholds.length}</Badge></div>
+    <h3>Ваш уровень участия</h3>
+    <p>Накоплено за всё время <strong>{format(earned)} баллов</strong></p>
+    {next < 0 ? <p>Вы достигли максимального уровня!</p> : <>
+      <progress aria-label="Прогресс до следующего уровня" value={earned - start} max={target - start} />
+      <p>До уровня {level + 1} осталось <strong>{format(target - earned)} баллов</strong>.</p>
+    </>}
+    <small>Обмен подарков не снижает прогресс уровня.</small>
+  </section>;
+}
+
 function RewardTable({ mission: m }: { mission: Row }) {
-  if (m.track === "parent") return <div className="notice reward-note"><p>За участие — {m.base} баллов в Вашу копилку после проверки.</p>{!!m.reach_enabled && <><p>Дополнительный бонус за охваты — после проверки, через 14 дней с момента отправки решения.</p><p>{m.reach_terms}</p></>}</div>;
+  const parent = m.track === "parent";
+  if (parent && !m.reach_table) return <div className="notice reward-note"><p>За участие — {m.base} баллов в Вашу копилку после проверки.</p>{!!m.reach_enabled && <><p>Бонус за охваты проверим через 14 дней после отправки решения.</p><p>{m.reach_terms}</p></>}</div>;
+  const metric = parent ? "охватов" : "просмотров";
   return (
     <div className="reward-table">
-      <h3>Сколько баллов получишь</h3>
+      <h3>{parent ? "Баллы за участие и охваты" : "Сколько баллов получишь"}</h3>
       {[
-        ["За участие с роликом", m.base],
-        ["500–1 999 просмотров", "+" + m.bonus1],
-        ["2 000–4 999 просмотров", "+" + m.bonus2],
-        ["5 000+ просмотров", "+" + m.bonus3],
+        [parent ? "За принятое задание" : "За участие с роликом", m.base],
+        [`500–1 999 ${metric}`, "+" + m.bonus1],
+        [`2 000–4 999 ${metric}`, "+" + m.bonus2],
+        [`5 000 и больше ${metric}`, "+" + m.bonus3],
       ].map(([label, value]) => (
         <div key={label}>
           <span>{label}</span>
@@ -1445,8 +1463,9 @@ function RewardTable({ mission: m }: { mission: Row }) {
         </div>
       ))}
       <small>
-        Один бонус за просмотры в первые 14 дней. До 500 просмотров бонуса нет.
+        {parent ? "Учитываем один бонус по достигнутому диапазону. До 500 охватов бонуса нет. Итоги подведём через 14 дней после отправки решения." : "Один бонус за просмотры в первые 14 дней. До 500 просмотров бонуса нет."}
       </small>
+      {parent && m.reach_terms && <p>{m.reach_terms}</p>}
     </div>
   );
 }
@@ -1465,7 +1484,7 @@ function Submit({
   const [comment,setComment] = useState("");
   const [file,setFile] = useState<File | null>(null);
   if (mission.track === "parent") return <form onSubmit={e=>{e.preventDefault();submit({mission_id:mission.id,url,comment,confirmed,file});}}>
-    <p className="form-mission">{mission.title}</p>{mission.deadline && <p>Решение можно отправить до {date(mission.deadline)} МСК.</p>}{!!mission.reach_enabled && <p>В этой миссии есть бонус за охваты. Условия: {mission.reach_terms}. Итоги подведём через 14 дней после отправки решения.</p>}<p>За участие — {mission.base} баллов после проверки. Видео понадобится, только если оно указано в условиях миссии.</p>
+    <p className="form-mission">{mission.title}</p>{mission.deadline && <p>Решение можно отправить до {date(mission.deadline)} МСК.</p>}{!!mission.reach_enabled && <p>В этой миссии есть бонус за охваты. {mission.reach_terms && <>Условия: {mission.reach_terms}.</>} Итоги подведём через 14 дней после отправки решения.</p>}<p>За участие — {mission.base} баллов после проверки. Видео понадобится, только если оно указано в условиях миссии.</p>
     {mission.proof_type === "link" && <Field label="Ссылка на выполненное задание" hint={platformHint(mission)}><input type="url" required value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://…" /></Field>}
     <Field label="Ваш результат"><textarea maxLength={2000} rows={4} value={comment} onChange={e=>setComment(e.target.value)} placeholder="Поделитесь результатом — нам будет приятно узнать подробности" /></Field>
     <Field label={mission.proof_type === "screenshot" ? "Скриншот — обязательно" : "Скриншот — по желанию"} hint="PNG, JPEG или WebP, исходный файл до 8 МБ. Большие изображения сожмём перед отправкой."><input type="file" accept="image/png,image/jpeg,image/webp" required={mission.proof_type === "screenshot"} onChange={e=>setFile(e.target.files?.[0] || null)} /></Field>

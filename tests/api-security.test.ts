@@ -485,3 +485,77 @@ test("mission participation includes every attempt and stays private to the part
   f.db.exec("UPDATE users SET track='parent' WHERE id='2'");
   assert.deepEqual((await f.call("/me", undefined, 2)).data.mission_participation, []);
 });
+
+test("parent reach uses snapshotted tiers, records the measured count and keeps level progress after exchanges", async t => {
+  const f=fixture(t);
+  await f.call("/track",{track:"parent"},2);
+  const admin=(path:string,data?:any,key=randomUUID())=>f.call(path,data,1,key,parentHeaders);
+  const mission={id:"tier-parent",title:"Охваты",description:"Условия",difficulty:"simple",base:950,
+    bonus1:25,bonus2:75,bonus3:180,active:true,position:1,proof_type:"fact",reach_enabled:true,reach_table:true};
+  assert.equal((await admin("/admin/missions",mission)).status,200);
+  const submission=await f.call("/submissions",{mission_id:mission.id,confirmed:true},2);
+  const id=submission.data.id;
+  assert.equal((await admin("/admin/missions",{...mission,bonus2:300})).status,200);
+  assert.equal((await admin("/admin/review",{id,action:"approve"})).status,200);
+  const result={id,reach_count:2000,amount:9000,evidence:"Снимок охватов"};
+  assert.equal((await admin("/admin/reach-bonus",result)).status,409);
+  f.db.prepare("UPDATE submissions SET created_at='2020-01-01T00:00:00.000Z' WHERE id=?").run(id);
+  assert.equal((await admin("/admin/reach-bonus",{...result,reach_count:-1})).status,400);
+  const key=randomUUID();
+  assert.equal((await admin("/admin/reach-bonus",result,key)).data.amount,75);
+  assert.equal((await admin("/admin/reach-bonus",result,key)).data.amount,75);
+  assert.equal((await admin("/admin/reach-bonus",result)).status,409);
+  assert.equal(f.row("SELECT reach_count FROM submissions WHERE mission_id='tier-parent'").reach_count,2000);
+  f.db.exec("INSERT INTO products(id,name,description,category,price,stock,track) VALUES('parent-level-gift','Подарок','','certificate',500,1,'parent')");
+  const exchange=await f.call("/redeem",{product_id:"parent-level-gift",expected_price:500},2);
+  assert.equal(exchange.status,200);
+  assert.equal((await f.call("/me",undefined,2)).data.user.points,525);
+  assert.equal((await admin("/admin/orders",{id:exchange.data.id,status:"cancelled"})).status,200);
+  assert.equal((await f.call("/me",undefined,2)).data.parent_earned,1025);
+  assert.equal((await f.call("/me")).data.parent_earned,null);
+});
+
+test("roster search folds Cyrillic, exports all pages and gates special data by permissions and track", async t => {
+  const f=fixture(t);
+  await f.call("/track",{track:"parent"},2);
+  await f.call("/track",{track:"student"},3);
+  await f.call("/me",undefined,4);
+  f.db.exec("UPDATE users SET name='АлЁна [Клуб]' WHERE id='2'; UPDATE users SET role='moderator' WHERE id='4'");
+  for(let n=100;n<205;n++) f.db.prepare("INSERT INTO users(id,name,track,track_chosen) VALUES(?,?,'student',1)").run(String(n),"Участник "+n);
+  const search=await f.call("/admin/participants?scope=parent&q="+encodeURIComponent("алёна [клуб]"));
+  assert.equal(search.status,200);
+  assert.deepEqual(search.data.users.map((r:any)=>r.id),["2"]);
+  const first=await f.call("/admin/participants?scope=student");
+  const second=await f.call("/admin/participants?scope=student&after="+first.data.next);
+  assert.equal(first.data.users.length,100);
+  assert.equal(second.data.users.length,6);
+  assert.equal(new Set([...first.data.users,...second.data.users].map((r:any)=>r.id)).size,106);
+  const all=await f.call("/admin/participants?scope=all");
+  const rest=await f.call("/admin/participants?scope=all&after="+all.data.next);
+  assert.ok([...all.data.users,...rest.data.users].some((u:any)=>u.id==="2"));
+  assert.equal((await f.call("/admin/participants?scope=all",undefined,4)).status,403);
+  const archived=await f.call("/admin/mission-participants?id=trend&after=");
+  assert.equal(archived.status,200);
+  assert.deepEqual(archived.data.submissions,[]);
+  assert.equal((await f.call("/admin/mission-participants?id=trend&after=",undefined,4)).status,403);
+  assert.equal((await f.call("/admin/mission-participants?id=trend&after=",undefined,1,randomUUID(),parentHeaders)).status,404);
+});
+
+test("admin list sorting and audit filters stay track-bound and do not expose exchanges to moderators", async t => {
+  const f=fixture(t);
+  await f.call("/track",{track:"student"},2);
+  await f.call("/me",undefined,3);
+  f.db.exec("UPDATE users SET role='moderator' WHERE id='3'; INSERT INTO orders(id,user_id,product_id,product_name,price,created_at,status,track) VALUES('old','2','ozon','Старый',500,'2020-01-01','processing','student'),('new','2','ozon','Новый',500,'2021-01-01','pending','student')");
+  const oldest=await f.call("/admin/activity?list=orders&order=oldest");
+  const newest=await f.call("/admin/activity?list=orders&order=recent");
+  assert.deepEqual(oldest.data.entries.map((o:any)=>o.id),["old","new"]);
+  assert.deepEqual(newest.data.entries.map((o:any)=>o.id),["new","old"]);
+  assert.equal((await f.call("/admin/activity?list=orders&status=pending")).data.entries.length,1);
+  assert.equal((await f.call("/admin/activity?list=orders",undefined,3)).status,403);
+  assert.deepEqual((await f.call("/admin/activity?list=orders",undefined,1,randomUUID(),parentHeaders)).data.entries,[]);
+  assert.equal((await f.call("/admin/orders",{id:"new",status:"processing"})).status,200);
+  const audit=(await f.call("/admin/audit?category=market")).data.operations;
+  assert.equal(audit[0].subject,"Новый");
+  assert.equal(audit[0].kind,"order_update");
+  assert.deepEqual((await f.call("/admin/audit?category=market",undefined,3)).data.operations,[]);
+});

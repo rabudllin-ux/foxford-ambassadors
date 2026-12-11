@@ -71,7 +71,7 @@
       "path": "/api/me",
       "endpoint": "getMe",
       "role": "member",
-      "note": "mission_participation contains per-mission pending, approved and rejected counts across the full history for this user and current track. completed_missions remains available for older clients."
+      "note": "mission_participation contains per-mission pending, approved and rejected counts across the full history for this user and current track. completed_missions remains available for older clients. parent_earned is lifetime qualifying points for parent profiles; excludes spending and refunds."
     },
     {
       "method": "POST",
@@ -160,7 +160,7 @@
       "path": "/api/admin/reach-bonus",
       "endpoint": "settleParentReachBonus",
       "role": "manager",
-      "note": "Parent only; approved submission with snapshotted reach terms; at least 14 days from submission; once only including zero; amount integer 0..1000000, evidence required. Atomic ledger and wallet. Non-owner cannot review own participation."
+      "note": "For reach_table submissions accept reach_count and compute points from snapshotted values; legacy submissions accept manual amount."
     },
     {
       "method": "GET",
@@ -181,7 +181,7 @@
       "path": "/api/admin/mission-participants",
       "endpoint": "listMissionParticipants",
       "role": "manager",
-      "note": "Track-bound mission history, including archive; pagination 50."
+      "note": "Use offset for display and after for cursor-paginated CSV source. Includes archived missions and all submission attempts."
     },
     {
       "method": "POST",
@@ -203,6 +203,27 @@
       "endpoint": "queueBroadcast",
       "role": "manager",
       "note": "Audience student/parent/all, confirmed true, idempotent enqueue; delivery via leased scheduled worker."
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/participants",
+      "endpoint": "listParticipants",
+      "role": "manager",
+      "note": "Search by name and cursor pagination; scope=all,student,parent. Track-specific exports contain chosen profiles only."
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/audit",
+      "endpoint": "listAudit",
+      "role": "reviewer",
+      "note": "Filter by category, paginated. Reviewers receive review actions only; managers see all categories for the selected track."
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/activity",
+      "endpoint": "listAdminActivity",
+      "role": "reviewer",
+      "note": "Submissions visible to reviewers. Orders require manager permissions. Filter by status and chronological order; paginate by offset."
     }
   ]
 }

@@ -11,7 +11,7 @@
 | HTTPS | [foxford-ambassadors.abdullinkz.workers.dev](https://foxford-ambassadors.abdullinkz.workers.dev) |
 | Worker и D1 | `foxford-ambassadors`; точные ID в `wrangler.jsonc` |
 | Владелец админки | `7514879614` из серверной конфигурации |
-| Код работающего релиза | v0.3.1; исходники — main |
+| Код работающего релиза | v0.9.9; исходники — main |
 
 Отправка кода в GitHub сама по себе **не обновляет** Worker. Workflow Deploy запускается вручную. Его GitHub environment исторически называется `production`, но исходный `wrangler.jsonc` указывает именно на этот тестовый стенд. До запуска сверить аккаунт/ресурсы и конфигурацию выбранной ветки; секреты GitHub Deploy нужно настроить отдельно по HANDOFF. Локальный Wrangler-деплой доступен при авторизации нужного Cloudflare-аккаунта.
 

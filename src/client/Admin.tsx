@@ -13,6 +13,9 @@ import {
 import { api, date, format, requestKey } from "./api";
 import "./admin.css";
 import { Attachment, uploadScreenshot, CatalogImagePreview } from "./Attachment";
+import { reachBonus } from "../server/program";
+import { StatusBadge } from "./StatusBadge";
+import { AuditLog, Participants } from "./AdminRecords";
 import { Modal } from "./Modal";
 import { Communications } from "./Communications";
 import { MissionParticipants } from "./MissionParticipants";
@@ -37,6 +40,14 @@ const localDate = (value: string) => {
     .toISOString()
     .slice(0, 16);
 };
+function DateOrder({ value, change }: { value: string; change: (value: string) => void }) {
+  return <F label="По дате">
+    <select value={value} onChange={e => change(e.target.value)}>
+      <option value="recent">Сначала новые</option><option value="oldest">Сначала ранние</option>
+    </select>
+  </F>;
+}
+
 function F({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="field">
@@ -106,6 +117,12 @@ export function Admin({
   onSuccess: (s: string) => void;
   refreshPublic: () => Promise<void>;
 }) {
+  const [queueOrder, setQueueOrder] = useState("recent");
+  const [exchangeOrder, setExchangeOrder] = useState("recent");
+  const [exchangeStatus, setExchangeStatus] = useState("all");
+  const [activityOffset, setActivityOffset] = useState(0);
+  const [activity, setActivity] = useState<Row | null>(null);
+  const [activityError, setActivityError] = useState("");
   const [showArchive,setShowArchive] = useState(false);
   const [track,setTrack] = useState("student");
   const parent = track === "parent";
@@ -129,10 +146,26 @@ export function Admin({
     setConfig(result.settings);
   }
   useEffect(() => {
-    setData(null);setModal(null);setSection("queue");setFilter("pending");setShowArchive(false);
+    setData(null);setModal(null);setSection("queue");setActivityOffset(0);setFilter("pending");setShowArchive(false);
     load().catch((e) => onError(e.message));
     return ()=>{loadVersion.current++;};
   }, [track]);
+  const activityList = section === "orders" ? "orders" : "submissions";
+  const activityStatus = section === "orders" ? exchangeStatus : filter;
+  const activityOrder = section === "orders" ? exchangeOrder : queueOrder;
+  useEffect(() => {
+    setActivity(null);
+    setActivityError("");
+    if (!data || !["queue", "orders"].includes(section)) return;
+    const controller = new AbortController();
+    const params = new URLSearchParams({
+      list:activityList, status:activityStatus, order:activityOrder, offset:String(activityOffset),
+    });
+    api("/admin/activity?"+params,undefined,undefined,controller.signal,track)
+      .then(result => { if (!controller.signal.aborted) setActivity(result); })
+      .catch(e => { if (!controller.signal.aborted) setActivityError(e.message); });
+    return () => controller.abort();
+  }, [data, track, section, activityList, activityStatus, activityOrder, activityOffset]);
   function edit(type: string, row: Row = {}) {
     setError("");
     setModal({ type, key: requestKey() });
@@ -180,17 +213,19 @@ export function Admin({
   const availableSections = sections.filter(([id]) => (id !== "access" || owner) && (!parent || !["resets","wheel"].includes(id)) && (manager || id === "queue" || id === "audit")).map(([id,label])=>[id,parent && id === "queue" ? "Задания" : label]);
   function openSection(id: string) {
     setSection(id);
+    setActivityOffset(0);
     setError("");
   }
-  const visible = data.submissions.filter(
-    (s: Row) =>
-      filter === "all" ||
-      (filter === "views"
-        ? s.status === "approved" &&
-          s.views === null &&
-          new Date(s.payout_due_at).getTime() <= Date.now()
-        : s.status === filter),
-  );
+  const entries = activity?.entries || [];
+  const activityFoot = <>
+    {activityError && <p className="alert" role="alert">{activityError}</p>}
+    {!activity && !activityError && <p role="status">Загружаем список…</p>}
+    {activity && (activity.has_more || activityOffset > 0) && <div className="access-pagination">
+      <button className="secondary" disabled={!activityOffset} onClick={() => setActivityOffset(activityOffset-50)}>Назад</button>
+      <span>Страница {activityOffset/50+1}</span>
+      <button className="secondary" disabled={!activity.has_more} onClick={() => setActivityOffset(activityOffset+50)}>Далее</button>
+    </div>}
+  </>;
   return (
     <div className="club-admin">
       <div className="admin-intro">
@@ -213,7 +248,7 @@ export function Admin({
           ["Баллов в обороте", data.totals.points],
           [
             parent ? "На проверке" : "Просмотров",
-            parent ? data.submissions.filter((s:Row)=>s.status === "pending").length : data.totals.views,
+            parent ? data.totals.pending : data.totals.views,
           ],
         ].map(([label, value]) => (
           <div key={label}>
@@ -250,26 +285,29 @@ export function Admin({
         <section className="panel">
           <div className="panel-heading">
             <h3>{parent ? "Задания родителей" : "Ролики учеников"}</h3>
-            <select
+            <div className="admin-toolbar">
+              <F label="Статус проверки"><select
               aria-label="Статус проверки"
               value={filter}
-              onChange={(e) => setFilter(e.target.value)}
+              onChange={(e) => { setActivityOffset(0); setFilter(e.target.value); }}
             >
               <option value="pending">На проверке</option>
               {!parent && <option value="views">Проверить просмотры</option>}
               <option value="approved">Принятые</option>
               <option value="rejected">Нужно уточнить</option>
               <option value="all">Все</option>
-            </select>
+            </select></F>
+              <DateOrder value={queueOrder} change={value => { setActivityOffset(0); setQueueOrder(value); }} />
+            </div>
           </div>
-          {!visible.length && (
+          {activity && !entries.length && (
             <div className="empty">
               <Check size={32} />
               <h3>{parent ? "В этой очереди пока нет заданий" : filter === "pending" ? "Все ролики проверены" : "Здесь пока нет роликов"}</h3>
               {filter === "pending" && <p>{parent ? "Когда родитель отправит подтверждение, оно появится здесь." : "Когда участник отправит ролик, он появится здесь."}</p>}
             </div>
           )}
-          {visible.map((s: Row) => (
+          {entries.map((s: Row) => (
             <article className="admin-record" key={s.id}>
               <div>
                 <b>{s.mission_title}</b>
@@ -283,15 +321,9 @@ export function Admin({
                   Опубликован: {date(s.published_at)} МСК · просмотры по {date(s.due_at)} МСК
                   <br />Итоговая проверка с {date(s.payout_due_at)} МСК
                 </small>}
-                <small>
-                  За участие — {s.base} баллов ·{" "}
-                  {s.status === "pending"
-                    ? "на проверке"
-                    : s.status === "approved"
-                      ? "принято"
-                      : "нужно уточнить"}
-                </small>
-                {s.views !== null && (
+                <small>За участие — {s.base} баллов</small>
+                <StatusBadge status={s.status} />
+                {!parent && s.views !== null && (
                   <small>
                     {format(s.views)} просмотров · бонус {s.views_bonus}
                   </small>
@@ -332,7 +364,7 @@ export function Admin({
                     </button>
                   </>
                 )}
-                {parent && s.reach_enabled === 1 && s.status === "approved" && <><small>{s.reach_terms}</small>{s.reach_settled ? <small>Бонус за охваты: {s.views_bonus} баллов</small> : manager && <button className="secondary" disabled={busy || new Date(s.payout_due_at).getTime() > Date.now()} onClick={()=>edit("reach",{id:s.id,title:s.mission_title,amount:0,evidence:""})}>Добавить бонус за охваты</button>}<small>Проверка охватов с {date(s.payout_due_at)} МСК</small></>}
+                {parent && s.reach_enabled === 1 && s.status === "approved" && <><small>{s.reach_terms}</small>{s.reach_settled ? <small>{s.reach_count !== null && <>{format(s.reach_count)} охватов · </>}бонус {s.views_bonus} баллов</small> : manager && <button className="secondary" disabled={busy || new Date(s.payout_due_at).getTime() > Date.now()} onClick={()=>edit("reach",{id:s.id,title:s.mission_title,amount:0,evidence:"",reach_count:0,reach_table:s.reach_table,bonus1:s.bonus1,bonus2:s.bonus2,bonus3:s.bonus3})}>Добавить бонус за охваты</button>}<small>Проверка охватов с {date(s.payout_due_at)} МСК</small></>}
                 {!parent && s.status === "approved" && s.views === null && (
                   <button
                     className="secondary"
@@ -353,9 +385,7 @@ export function Admin({
               </div>
             </article>
           ))}
-          <p className="small muted">
-            {parent ? "Показаны последние 200 заявок. Проверьте подтверждение — при принятии баллы начисляются сразу." : "Показаны последние 200 заявок. Просмотры вносит модератор по снимку статистики первых 14 дней."}
-          </p>
+          {activityFoot}
         </section>
       )}
       {section === "missions" && (
@@ -374,7 +404,7 @@ export function Admin({
                   bonus3: 100,
                   active: true,
                   position: data.all_missions.length,
-                  proof_type: parent ? "fact" : "link", platforms: "[]",
+                  proof_type: parent ? "fact" : "link", platforms: "[]", reach_table: parent,
                 })
               }
             >
@@ -450,13 +480,18 @@ export function Admin({
       {section === "orders" && (
         <section className="panel">
           <h3>Обмены участников</h3>
-          {!data.orders.length && (
-            <div className="empty">
-              <h3>Обменов ещё нет</h3>
-              <p>Оформленные подарки появятся здесь.</p>
-            </div>
-          )}
-          {data.orders.map((o: Row) => (
+          <div className="admin-toolbar">
+            <F label="Статус обмена"><select value={exchangeStatus} onChange={e => { setActivityOffset(0); setExchangeStatus(e.target.value); }}>
+              <option value="all">Все</option><option value="pending">Оформлен</option>
+              <option value="processing">Готовим подарок</option><option value="delivered">Выдан</option><option value="cancelled">Отменён</option>
+            </select></F>
+            <DateOrder value={exchangeOrder} change={value => { setActivityOffset(0); setExchangeOrder(value); }} />
+          </div>
+          {activity && !entries.length && <div className="empty">
+            <h3>{exchangeStatus === "all" ? "Обменов ещё нет" : "Обменов с таким статусом пока нет"}</h3>
+            {exchangeStatus === "all" && <p>Оформленные подарки появятся здесь.</p>}
+          </div>}
+          {entries.map((o: Row) => (
             <div className="record" key={o.id}>
               <div className="record-content">
                 <b>
@@ -465,18 +500,7 @@ export function Admin({
                 <small>
                   {format(o.price)} баллов · {date(o.created_at)} МСК
                 </small>
-                <small>
-                  {
-                    (
-                      {
-                        pending: "Оформлен",
-                        processing: "В обработке",
-                        delivered: "Выдан",
-                        cancelled: "Отменён",
-                      } as Row
-                    )[o.status]
-                  }
-                </small>
+                <StatusBadge status={o.status} order />
               </div>
               {!["cancelled", "delivered"].includes(o.status) && (
                 <button className="secondary" onClick={() => edit("order", o)}>
@@ -485,46 +509,11 @@ export function Admin({
               )}
             </div>
           ))}
+          {activityFoot}
         </section>
       )}
       {section === "access" && owner && <AccessManager onError={onError} onSuccess={onSuccess} />}
-      {section === "users" && (
-        <section className="panel">
-          <h3>Участники</h3>
-          {data.users.map((u: Row) => (
-            <div className="record" key={u.id}>
-              <div className="record-content">
-                <b>
-                  {u.name} {u.top_at && "♛"}
-                </b>
-                <small>
-                  {u.id} · {u.username ? "@" + u.username : "без username"}
-                </small>
-                <small>
-                  {format(u.points)} баллов · {parent ? `принято заданий: ${u.accepted}` : `принято роликов: ${u.accepted} · просмотров: ${format(u.views)}`}
-                </small>
-                <small>{parent ? "Родитель" : `Ученик · бесплатных вращений: ${u.free_spins}`}</small>
-              </div>
-              <button className="secondary" onClick={()=>edit("track",{user_id:u.id,name:u.name,expected_track:u.track,track:u.track==="student"?"parent":"student",reason:""})}>Сменить трек</button>
-              <button
-                className="secondary"
-                onClick={() =>
-                  edit("adjust", {
-                    user_id: u.id,
-                    name: u.name,
-                    currency: "points",
-                    amount: 0,
-                    reason: "",
-                  })
-                }
-              >
-                Баланс
-              </button>
-            </div>
-          ))}
-          <p className="small muted">Последние 200 участников.</p>
-        </section>
-      )}
+      {section === "users" && <Participants key={track} track={track} revision={data} edit={edit} />}
       {section === "wheel" && (
         <form
           className="panel"
@@ -814,45 +803,7 @@ export function Admin({
           ))}
         </section>
       )}
-      {section === "audit" && (
-        <section className="panel">
-          <h3>Журнал действий</h3>
-          {data.operations.length ? (
-            data.operations.map((op: Row) => (
-              <div className="record compact" key={op.id}>
-                <div className="record-content">
-                  <b>
-                    {(
-                      {
-                        approve: "Ролик принят",
-                        reject: "Ролик отклонён",
-                        views: "Просмотры учтены",
-                        redeem: "Обмен подарка",
-                        spin: "Вращение",
-                        adjust: "Корректировка",
-                        mission_update: "Миссия изменена",
-                        product_update: "Подарок изменён",
-                        settings_update: "Правила изменены",
-                        reset: "Баллы обнулены",
-                        reset_schedule: "Обнуление запланировано",
-                        reset_cancel: "Обнуление отменено",
-                        cancel_order: "Обмен отменён",
-                        order_update: "Обмен обновлён",
-                      } as Row
-                    )[op.kind] || op.kind}
-                  </b>
-                  <small>
-                    Кто: {op.actor} · участник: {op.target}
-                  </small>
-                </div>
-                <small>{date(op.created_at)} МСК</small>
-              </div>
-            ))
-          ) : (
-            <p className="muted">Действий ещё нет.</p>
-          )}
-        </section>
-      )}
+      {section === "audit" && <AuditLog key={track} track={track} manager={manager} revision={data} />}
       {modal && (
         <Modal title={({
           participants: "Участники миссии", archive: "Завершить миссию", mission: "Настройки миссии",
@@ -896,7 +847,15 @@ export function Admin({
                 save(routes[modal.type], payload);
               }}
             >
-              {modal.type === "reach" && <><p>{form.title}</p><p>Основные баллы уже добавлены. Укажите бонус по условиям миссии и сохраните итоги проверки охватов. Повторное начисление недоступно, в том числе при нулевом бонусе.</p><N label="Бонус, баллов" name="amount" form={form} set={set} max={1000000} /><F label="Итоги проверки охватов"><textarea required minLength={5} maxLength={2000} value={form.evidence} onChange={e=>set("evidence",e.target.value)} /></F></>}
+              {modal.type === "reach" && <>
+                <p>{form.title}</p>
+                <p>Основные баллы уже в копилке. Проверьте охваты и сохраните итог один раз, даже если бонус равен нулю.</p>
+                {form.reach_table ? <>
+                  <N label="Подтверждённые охваты" name="reach_count" form={form} set={set} max={1000000000} />
+                  <p className="notice">Бонус по условиям на момент отправки: {format(reachBonus(form.reach_count, {bonus1:form.bonus1,bonus2:form.bonus2,bonus3:form.bonus3}))} баллов.</p>
+                </> : <N label="Бонус, баллов" name="amount" form={form} set={set} max={1000000} />}
+                <F label="Итоги проверки охватов"><textarea required minLength={5} maxLength={2000} value={form.evidence} onChange={e=>set("evidence",e.target.value)} /></F>
+              </>}
               {modal.type === "track" && <><p>{form.name} · {form.user_id}</p><p>Балансы, задания и покупки не переносятся между треками. Они сохраняются в прежнем треке.</p><F label="Новый трек"><select value={form.track} onChange={e=>set("track",e.target.value)}><option value="student">Ученик</option><option value="parent">Родитель</option></select></F><F label="Причина смены"><textarea required minLength={3} maxLength={1000} value={form.reason} onChange={e=>set("reason",e.target.value)} /></F></>}
               {modal.type === "participants" && <MissionParticipants id={form.id} track={track} />}
               {modal.type === "archive" && <><p>Завершить миссию «{form.title}»?</p><p>Она исчезнет из активных миссий и переместится в архив. Участники, решения и баллы сохранятся, а уже отправленные решения можно будет проверить.</p></>}
@@ -920,7 +879,16 @@ export function Admin({
                       onChange={(e) => set("description", e.target.value)}
                     />
                   </F>
-                  {parent && <><T label="Дополнительный бонус за охваты" name="reach_enabled" form={form} set={set} />{form.reach_enabled ? <F label="Условия бонуса для участника"><textarea required minLength={5} maxLength={4000} value={form.reach_terms || ""} onChange={e=>set("reach_terms",e.target.value)} placeholder="Какие охваты учитываем и сколько дополнительных баллов можно получить" /><small>Бонус добавляет администратор не раньше 14 дней после отправки решения. Условия сохраняются у участника при отправке.</small></F> : null}</>}
+                  {parent && <>
+                    <T label="Дополнительный бонус за охваты" name="reach_enabled" form={form} set={set} />
+                    {!!form.reach_enabled && <>
+                      <T label="Начислять по таблице охватов" name="reach_table" form={form} set={set} />
+                      <F label={form.reach_table ? "Дополнительные условия (по желанию)" : "Условия бонуса для участника"}>
+                        <textarea required={!form.reach_table} minLength={form.reach_table ? undefined : 5} maxLength={4000} value={form.reach_terms || ""} onChange={e=>set("reach_terms",e.target.value)} />
+                        <small>Проверить охваты можно через 14 дней после отправки. Отправленные решения сохраняют свои условия.</small>
+                      </F>
+                    </>}
+                  </>}
                   {parent && <F label="Как подтвердить выполнение"><select value={form.proof_type || "fact"} onChange={e=>set("proof_type",e.target.value)}><option value="fact">Факт выполнения и комментарий</option><option value="link">Ссылка на публикацию</option><option value="screenshot">Обязательный скриншот</option></select></F>}
                   <F label="Разрешённые платформы"><div className="platform-options">{[["tiktok","TikTok"],["youtube","YouTube / Shorts"],["vk","ВКонтакте"],["telegram","Telegram"],["instagram","Instagram / Reels"],["rutube","Rutube"],["dzen","Дзен"],["other","Другие сайты"]].map(([id,label])=>{const selected=typeof form.platforms==="string"?JSON.parse(form.platforms || "[]"):(form.platforms || []);return <label key={id}><input type="checkbox" checked={selected.includes(id)} onChange={e=>set("platforms",JSON.stringify(e.target.checked?[...selected,id]:selected.filter((p:string)=>p!==id)))} />{label}</label>;})}</div><small>Пустой список — любая платформа. Для заданий без ссылки список не нужен.</small></F>
                   <F label="Сложность">
@@ -944,26 +912,9 @@ export function Admin({
                   </F>
                   <div className="form-grid">
                     <N label="За принятие" name="base" form={form} set={set} />
-                    {!parent && <>
-                    <N
-                      label="Бонус: 500–1 999"
-                      name="bonus1"
-                      form={form}
-                      set={set}
-                    />
-                    <N
-                      label="Бонус: 2 000–4 999"
-                      name="bonus2"
-                      form={form}
-                      set={set}
-                    />
-                    <N
-                      label="Бонус: 5 000+"
-                      name="bonus3"
-                      form={form}
-                      set={set}
-                    />
-                    </>}
+                    {(!parent || (form.reach_enabled && form.reach_table)) && [
+                      ["bonus1","Бонус за 500–1 999"], ["bonus2","Бонус за 2 000–4 999"], ["bonus3","Бонус за 5 000 и больше"],
+                    ].map(([name,label]) => <N key={name} label={label} name={name} form={form} set={set} />)}
                     <N
                       label="Порядок"
                       name="position"

@@ -1,6 +1,6 @@
 -- Clean repository defaults, not live settings or participant data.
 INSERT INTO "settings" ("id","version","data") VALUES (1,1,'{"weekly_limit":3,"top_videos":10,"top_views":10000,"referral_bonus":50,"spin_cost":50,"free_spins_per_video":0,"wheel_enabled":false,"wheel_prizes":[{"points":0,"weight":5000},{"points":25,"weight":3000},{"points":50,"weight":1500},{"points":100,"weight":450},{"points":300,"weight":50}],"notice":"","referral_enabled":false}');
-INSERT INTO "missions" ("id","title","description","difficulty","base","bonus1","bonus2","bonus3","active","position","version","started_at","track","proof_type","platforms","reach_enabled","reach_terms","deadline","archived_at") VALUES ('trend','Тренд про учёбу в Фоксфорде','Выбери любой тренд в TikTok и сними ролик про подготовку к экзаменам или учёбу в Домашней школе.
+INSERT INTO "missions" ("id","title","description","difficulty","base","bonus1","bonus2","bonus3","active","position","version","started_at","track","proof_type","platforms","reach_enabled","reach_terms","deadline","archived_at","reach_table") VALUES ('trend','Тренд про учёбу в Фоксфорде','Выбери любой тренд в TikTok и сними ролик про подготовку к экзаменам или учёбу в Домашней школе.
 
 Покажи связь с Фоксфордом: добавь скрин платформы, фрагмент вебинара, преподавателя или упомяни Фоксфорд в видео или вслух. Одного логотипа без связи с учёбой или преподавателями недостаточно.
 
@@ -13,8 +13,8 @@ https://disk.360.yandex.ru/i/junMZ4gDwNkhhQ
 • Проверь, что профиль открыт.
 • Не удаляй и не скрывай опубликованный ролик.
 
-Общий лимит — до трёх видео в неделю. Просмотры учитываются за первые 14 дней после публикации. Начисляется один бонус по достигнутому диапазону; бонусы не складываются.','simple',50,50,75,100,1,0,1,'2026-11-27T00:00:00.000Z','student','link','[]',0,'',NULL,NULL);
-INSERT INTO "missions" ("id","title","description","difficulty","base","bonus1","bonus2","bonus3","active","position","version","started_at","track","proof_type","platforms","reach_enabled","reach_terms","deadline","archived_at") VALUES ('edit','Эдит с преподавателем','Собери эдит или нарезку с моментами из вебинара медийного преподавателя Фоксфорда. Выбери смешные реакции, запоминающиеся фразы или моменты с занятия. Добавь трендовую музыку и эффекты на свой вкус.
+Общий лимит — до трёх видео в неделю. Просмотры учитываются за первые 14 дней после публикации. Начисляется один бонус по достигнутому диапазону; бонусы не складываются.','simple',50,50,75,100,1,0,1,'2026-11-27T00:00:00.000Z','student','link','[]',0,'',NULL,NULL,0);
+INSERT INTO "missions" ("id","title","description","difficulty","base","bonus1","bonus2","bonus3","active","position","version","started_at","track","proof_type","platforms","reach_enabled","reach_terms","deadline","archived_at","reach_table") VALUES ('edit','Эдит с преподавателем','Собери эдит или нарезку с моментами из вебинара медийного преподавателя Фоксфорда. Выбери смешные реакции, запоминающиеся фразы или моменты с занятия. Добавь трендовую музыку и эффекты на свой вкус.
 
 Отметь в TikTok преподавателя, который появился в ролике.
 
@@ -47,8 +47,8 @@ https://disk.360.yandex.ru/i/vifv4xOBuAaCrg
 • Проверь, что профиль открыт.
 • Не удаляй и не скрывай опубликованный ролик.
 
-Общий лимит — до трёх видео в неделю. Просмотры учитываются за первые 14 дней после публикации. Начисляется один бонус по достигнутому диапазону; бонусы не складываются.','simple',50,50,75,100,1,1,1,'2026-11-27T00:00:00.000Z','student','link','[]',0,'',NULL,NULL);
-INSERT INTO "missions" ("id","title","description","difficulty","base","bonus1","bonus2","bonus3","active","position","version","started_at","track","proof_type","platforms","reach_enabled","reach_terms","deadline","archived_at") VALUES ('lifehack','Поделись лайфхаком для учёбы','Выбери один совет, который помогает тебе в учёбе, и объясни на своём примере. Например: как планировать подготовку к экзаменам, заниматься, когда не хочется, не откладывать подготовку или найти мотивацию.
+Общий лимит — до трёх видео в неделю. Просмотры учитываются за первые 14 дней после публикации. Начисляется один бонус по достигнутому диапазону; бонусы не складываются.','simple',50,50,75,100,1,1,1,'2026-11-27T00:00:00.000Z','student','link','[]',0,'',NULL,NULL,0);
+INSERT INTO "missions" ("id","title","description","difficulty","base","bonus1","bonus2","bonus3","active","position","version","started_at","track","proof_type","platforms","reach_enabled","reach_terms","deadline","archived_at","reach_table") VALUES ('lifehack','Поделись лайфхаком для учёбы','Выбери один совет, который помогает тебе в учёбе, и объясни на своём примере. Например: как планировать подготовку к экзаменам, заниматься, когда не хочется, не откладывать подготовку или найти мотивацию.
 
 Упомяни Фоксфорд и расскажи, как он связан с твоей учёбой.
 
@@ -57,8 +57,8 @@ INSERT INTO "missions" ("id","title","description","difficulty","base","bonus1",
 • Проверь, что профиль открыт.
 • Не удаляй и не скрывай опубликованный ролик.
 
-Общий лимит — до трёх видео в неделю. Просмотры учитываются за первые 14 дней после публикации. Начисляется один бонус по достигнутому диапазону; бонусы не складываются.','simple',50,50,75,100,1,2,1,'2026-11-27T00:00:00.000Z','student','link','[]',0,'',NULL,NULL);
-INSERT INTO "missions" ("id","title","description","difficulty","base","bonus1","bonus2","bonus3","active","position","version","started_at","track","proof_type","platforms","reach_enabled","reach_terms","deadline","archived_at") VALUES ('teacher-tiktok','Тема из TikTok преподавателя','Расскажи о ролике из TikTok преподавателя Фоксфорда, который помог тебе разобраться в теме. Покажи фрагмент или объясни тему своими словами. Поделись, чего ты раньше не знал и как объяснение помогло.
+Общий лимит — до трёх видео в неделю. Просмотры учитываются за первые 14 дней после публикации. Начисляется один бонус по достигнутому диапазону; бонусы не складываются.','simple',50,50,75,100,1,2,1,'2026-11-27T00:00:00.000Z','student','link','[]',0,'',NULL,NULL,0);
+INSERT INTO "missions" ("id","title","description","difficulty","base","bonus1","bonus2","bonus3","active","position","version","started_at","track","proof_type","platforms","reach_enabled","reach_terms","deadline","archived_at","reach_table") VALUES ('teacher-tiktok','Тема из TikTok преподавателя','Расскажи о ролике из TikTok преподавателя Фоксфорда, который помог тебе разобраться в теме. Покажи фрагмент или объясни тему своими словами. Поделись, чего ты раньше не знал и как объяснение помогло.
 
 В конце посоветуй зрителям заглянуть в TikTok преподавателя. Отметь его аккаунт.
 
@@ -86,8 +86,8 @@ INSERT INTO "missions" ("id","title","description","difficulty","base","bonus1",
 • Проверь, что профиль открыт.
 • Не удаляй и не скрывай опубликованный ролик.
 
-Общий лимит — до трёх видео в неделю. Просмотры учитываются за первые 14 дней после публикации. Начисляется один бонус по достигнутому диапазону; бонусы не складываются.','complex',100,100,150,200,1,3,1,'2026-11-27T00:00:00.000Z','student','link','[]',0,'',NULL,NULL);
-INSERT INTO "missions" ("id","title","description","difficulty","base","bonus1","bonus2","bonus3","active","position","version","started_at","track","proof_type","platforms","reach_enabled","reach_terms","deadline","archived_at") VALUES ('teacher-telegram','Расскажи о Telegram преподавателя','Найди в Telegram-канале преподавателя Фоксфорда материал, который помог тебе в учёбе: карточки, разбор или совет.
+Общий лимит — до трёх видео в неделю. Просмотры учитываются за первые 14 дней после публикации. Начисляется один бонус по достигнутому диапазону; бонусы не складываются.','complex',100,100,150,200,1,3,1,'2026-11-27T00:00:00.000Z','student','link','[]',0,'',NULL,NULL,0);
+INSERT INTO "missions" ("id","title","description","difficulty","base","bonus1","bonus2","bonus3","active","position","version","started_at","track","proof_type","platforms","reach_enabled","reach_terms","deadline","archived_at","reach_table") VALUES ('teacher-telegram','Расскажи о Telegram преподавателя','Найди в Telegram-канале преподавателя Фоксфорда материал, который помог тебе в учёбе: карточки, разбор или совет.
 
 Сними ролик: поделись одной полезной мыслью и объясни, как она пригодится при подготовке. В конце посоветуй зрителям заглянуть в канал. В описании к ролику укажи название канала преподавателя.
 
@@ -117,7 +117,7 @@ INSERT INTO "missions" ("id","title","description","difficulty","base","bonus1",
 • Проверь, что профиль открыт.
 • Не удаляй и не скрывай опубликованный ролик.
 
-Общий лимит — до трёх видео в неделю. Просмотры учитываются за первые 14 дней после публикации. Начисляется один бонус по достигнутому диапазону; бонусы не складываются.','complex',100,100,150,200,1,4,1,'2026-11-27T00:00:00.000Z','student','link','[]',0,'',NULL,NULL);
+Общий лимит — до трёх видео в неделю. Просмотры учитываются за первые 14 дней после публикации. Начисляется один бонус по достигнутому диапазону; бонусы не складываются.','complex',100,100,150,200,1,4,1,'2026-11-27T00:00:00.000Z','student','link','[]',0,'',NULL,NULL,0);
 INSERT INTO "products" ("id","name","description","category","price","stock","min_videos","requires_top","active","version","track","kind","image_id") VALUES ('ozon','Сертификат Ozon','500 ₽ на то, что давно хотелось','certificate',500,0,3,0,1,1,'student','certificate',NULL);
 INSERT INTO "products" ("id","name","description","category","price","stock","min_videos","requires_top","active","version","track","kind","image_id") VALUES ('airpods','AirPods','Техника для топ-амбассадоров. Модель уточнит администратор.','tech',2500,0,0,1,1,1,'student','tech',NULL);
 INSERT INTO "products" ("id","name","description","category","price","stock","min_videos","requires_top","active","version","track","kind","image_id") VALUES ('goldapple','Золотое яблоко','Подарочный сертификат на 500 ₽','certificate',500,0,3,0,0,1,'student','certificate',NULL);

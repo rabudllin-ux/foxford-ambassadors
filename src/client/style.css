@@ -2607,3 +2607,26 @@ textarea { resize: vertical; }
   .club-pass { container-type: inline-size; }
   .club-pass strong { font-size: clamp(20px, 8.5cqi, 39px); line-height: 1.1; }
 }
+
+.profile-welcome { max-width: 62ch; }
+.profile-section > summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+}
+.profile-section > summary::-webkit-details-marker { display: none; }
+.profile-section > summary h3 { margin: 0; }
+.profile-section[open] > summary svg { transform: rotate(180deg); }
+.profile-section[open] > summary { margin-bottom: 12px; }
+.profile-section .profile-new { margin-bottom: 6px; }
+.profile-grid:has(.parent-level) .profile-videos { grid-column: 1 / -1; }
+.parent-level { display: grid; align-content: center; gap: 10px; }
+.parent-level h3, .parent-level p, .parent-level progress { margin: 0; }
+.parent-level small { color: var(--muted); }
+.status-badge { margin-top: 6px; max-width: 100%; font-weight: 700; }
+.status-badge svg { flex-shrink: 0; }
+.badge.yellow { background: #fff1be; color: #614600; }
