@@ -20,10 +20,17 @@ export async function uploadScreenshot(file: File, key = requestKey(), catalogTr
     } finally { URL.revokeObjectURL(url); }
   }
   if (blob.size > 1048576) throw new Error("Уменьшите скриншот до 1 МБ.");
-  const response = await fetch(catalogTrack ? "/api/admin/catalog-image" : "/api/attachments",{method:"POST",signal:AbortSignal.timeout(20000),headers:{...(catalogTrack ? {"X-Admin-Track":catalogTrack} : {}),Authorization:"tma "+tg().initData,"Content-Type":blob.type,"Idempotency-Key":key},body:blob});
-  const result: any = await response.json();
-  if (!response.ok) throw new Error(result.error || "Не удалось загрузить скриншот.");
-  return result.id;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+  try {
+    const response = await fetch(catalogTrack ? "/api/admin/catalog-image" : "/api/attachments",{method:"POST",signal:controller.signal,headers:{...(catalogTrack ? {"X-Admin-Track":catalogTrack} : {}),Authorization:"tma "+tg().initData,"Content-Type":blob.type,"Idempotency-Key":key},body:blob});
+    const result: any = await response.json();
+    if (!response.ok) throw new Error(result.error || "Не удалось загрузить скриншот.");
+    return result.id;
+  } catch (e) {
+    if (controller.signal.aborted) throw new Error("Загрузка задержалась. Попробуйте ещё раз.");
+    throw e;
+  } finally { clearTimeout(timer); }
 }
 
 export function Attachment({ id }: { id: string }) {

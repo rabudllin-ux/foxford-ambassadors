@@ -215,6 +215,9 @@ function App() {
     [win, setWin] = useState<number | null>(null);
   const [missionFilter, setMissionFilter] = useState("all");
   const [wheelSnapshot, setWheelSnapshot] = useState<WheelPrize[] | null>(null);
+  const [syncError, setSyncError] = useState("");
+  const [syncing, setSyncing] = useState(false);
+  const refreshVersion = useRef(0);
   const spinLock = useRef(false);
   const wheel = useRef<WheelMotion>(null);
   const actionLock = useRef(false);
@@ -224,17 +227,42 @@ function App() {
   const visibleTabs = tabs.filter(t => !parent || !["top","wheel"].includes(t.id));
   useEffect(() => { if (parent && ["top","wheel"].includes(tab)) navigate("profile"); }, [parent,tab]);
   async function refresh() {
-    const publicResult = await api("/public");
-    if (tg()?.initData) {
-      try {
-        setPersonal(await api("/me"));
-        setAuthError("");
-      } catch (e) {
-        setAuthError((e as Error).message);
+    const version = ++refreshVersion.current;
+    let catalog: Row;
+    let profile: Row | null = null;
+    let loginError = "";
+    try {
+      catalog = await api("/public");
+      if (tg()?.initData) {
+        profile = await api("/me");
+        if (profile?.user.track !== catalog.track) catalog = await api("/public");
       }
+    } catch (e) {
+      if (!(tg()?.initData && e instanceof ApiError && e.status === 401)) throw e;
+      catalog = await api("/public", undefined, undefined, undefined, undefined, false);
+      loginError = e.message;
+      profile = null;
     }
-    setPub(publicResult);
+    if (version !== refreshVersion.current) return;
+    setPersonal(profile);
+    setPub(catalog);
+    setAuthError(loginError);
+    setSyncError("");
   }
+  async function syncAfterAction() {
+    setSyncing(true);
+    try {
+      await refresh();
+    } catch {
+      setSyncError("Не удалось обновить данные после действия. Обновите кабинет, чтобы увидеть результат.");
+    } finally {
+      setSyncing(false);
+    }
+  }
+  const syncNotice = syncError && <div className="notice warning" role="status">
+    <span>{syncError}</span>
+    <button className="secondary" disabled={syncing} onClick={syncAfterAction}>{syncing ? "Обновляем…" : "Обновить кабинет"}</button>
+  </div>;
   useEffect(() => {
     tg()?.ready();
     tg()?.expand();
@@ -267,15 +295,15 @@ function App() {
     return true;
   }
   async function action(fn: () => Promise<any>, success: string) {
-    if (actionLock.current) return;
+    if (actionLock.current || syncing || syncError) return;
     actionLock.current = true;
     setBusy(true);
     setError("");
     try {
       await fn();
-      await refresh();
       setModal(null);
       setToast(success);
+      await syncAfterAction();
     } catch (e) {
       setError((e as Error).message);
       document
@@ -287,7 +315,7 @@ function App() {
     }
   }
   async function spin() {
-    if (!requireUser() || spinLock.current) return;
+    if (spinLock.current || syncing || syncError || !requireUser()) return;
     spinLock.current = true;
     setSpinning(true);
     setError("");
@@ -307,7 +335,7 @@ function App() {
       setWinningIndex(result.index);
       setWin(result.points);
       try { tg()?.HapticFeedback?.notificationOccurred("success"); } catch { /* Optional device feedback. */ }
-      await refresh();
+      await syncAfterAction();
     } catch (e) {
       if (e instanceof ApiError && e.status < 500 && ![408, 429].includes(e.status))
         pendingSpinKey.current = null;
@@ -346,7 +374,8 @@ function App() {
     <img src="/brand/foxford-logo.svg" width="150" alt="Фоксфорд" />
     <h1>Добро пожаловать в клуб!</h1><p>Давайте познакомимся! Для родителей и учеников мы подготовили свои миссии и подарки. Выберите подходящий вариант. Если понадобится помощь с выбором, напишите администратору.</p>
     {error && <div className="alert" role="alert">{error}</div>}
-    <div className="track-options">{[["student","Я ученик","Делись историями об учёбе, участвуй в миссиях и выбирай подарки"],["parent","Я родитель","Делитесь опытом, участвуйте в миссиях и выбирайте подарки"]].map(([track,title,text])=><button key={track} disabled={busy} onClick={()=>action(()=>api("/track",{track}),"Добро пожаловать в клуб!")}><strong>{title}</strong><span>{text}</span></button>)}</div>
+    {syncNotice}
+    <div className="track-options">{[["student","Я ученик","Делись историями об учёбе, участвуй в миссиях и выбирай подарки"],["parent","Я родитель","Делитесь опытом, участвуйте в миссиях и выбирайте подарки"]].map(([track,title,text])=><button key={track} disabled={busy || syncing || !!syncError} onClick={()=>action(()=>api("/track",{track}),"Добро пожаловать в клуб!")}><strong>{title}</strong><span>{text}</span></button>)}</div>
   </div>;
   const config = pub.settings,
     missions = pub.missions as Row[],
@@ -411,6 +440,7 @@ function App() {
           </button>
         </header>
         <main>
+          {syncNotice}
           {(error || authError) && (
             <div className="alert" role="alert">
               <AlertCircle size={20} />
@@ -785,6 +815,7 @@ function App() {
                       key={p.id}
                       product={p}
                       user={user}
+                      updating={syncing || !!syncError}
                       redeem={() => {
                         if (requireUser())
                           setModal({ type: "redeem", product: p, key: requestKey() });
@@ -895,7 +926,7 @@ function App() {
                   <button
                     className="wide"
                     disabled={
-                      spinning ||
+                      spinning || syncing || !!syncError ||
                       !config.wheel_enabled ||
                       (!!user &&
                         user.free_spins < 1 &&
@@ -1113,7 +1144,7 @@ function App() {
           {modal.type === "submit" && (
             <Submit
               mission={modal.mission}
-              busy={busy}
+              busy={busy || syncing || !!syncError}
               submit={(data) =>
                 action(
                   async () => { const {file,...fields}=data; if(file) { if(modal.uploadFile!==file){modal.uploadFile=file;modal.uploadKey=requestKey();} fields.attachment_id=await uploadScreenshot(file,modal.uploadKey); } return api("/submissions", fields, modal.key); },
@@ -1135,7 +1166,7 @@ function App() {
               </div>
               <button
                 className="wide"
-                disabled={busy}
+                disabled={busy || syncing || !!syncError}
                 onClick={() =>
                   action(
                     () => api("/redeem", { product_id: modal.product.id, expected_price: modal.product.price }, modal.key),
@@ -1260,10 +1291,12 @@ function Progress({
 function Product({
   product: p,
   user,
+  updating,
   redeem,
 }: {
   product: Row;
   user?: Row;
+  updating: boolean;
   redeem: () => void;
 }) {
   const eligible =
@@ -1361,7 +1394,7 @@ function Product({
         </details>
         <button
           className="wide"
-          disabled={p.stock <= 0 || (!!user && !eligible)}
+          disabled={updating || p.stock <= 0 || (!!user && !eligible)}
           onClick={redeem}
         >
           {p.stock <= 0 ? (

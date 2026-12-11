@@ -18,6 +18,7 @@ export async function api(
   key?: string,
   signal?: AbortSignal,
   adminTrack?: string,
+  includeAuth = true,
 ): Promise<any> {
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -31,7 +32,7 @@ export async function api(
     headers: {
       "Content-Type": "application/json",
       ...(adminTrack ? { "X-Admin-Track": adminTrack } : {}),
-      ...(tg()?.initData ? { Authorization: "tma " + tg().initData } : {}),
+      ...(includeAuth && tg()?.initData ? { Authorization: "tma " + tg().initData } : {}),
       ...(data !== undefined
         ? { "Idempotency-Key": key || requestKey() }
         : {}),
@@ -49,6 +50,7 @@ export async function api(
   return result;
   } catch (error) {
     if (controller.signal.aborted) throw new ApiError("Ответ немного задержался. Пожалуйста, попробуйте ещё раз.", 408);
+    if (error instanceof TypeError) throw new ApiError("Связь прервалась. Проверьте подключение и повторите.", 503);
     throw error;
   } finally {
     clearTimeout(timer);

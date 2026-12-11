@@ -559,3 +559,41 @@ test("admin list sorting and audit filters stay track-bound and do not expose ex
   assert.equal(audit[0].kind,"order_update");
   assert.deepEqual((await f.call("/admin/audit?category=market",undefined,3)).data.operations,[]);
 });
+
+test("catalog retries and concurrent edits record only committed changes", async t => {
+  const f = fixture(t);
+  const old = f.row("SELECT * FROM missions WHERE id='trend'");
+  const payload = { ...old, title:"Первое обновление" };
+  const key = randomUUID();
+  await Promise.all([f.call("/admin/missions",payload,1,key),f.call("/admin/missions",payload,1,key)])
+    .then(results => assert.deepEqual(results.map(r=>r.status),[200,200]));
+  assert.equal(f.row("SELECT version FROM missions WHERE id='trend'").version,old.version+1);
+  assert.equal((await f.call("/admin/missions",{...payload,title:"Устаревшая форма"})).status,409);
+  assert.equal(f.row("SELECT count(*) n FROM operations WHERE kind='mission_update'").n,1);
+  assert.equal(f.row("SELECT title FROM missions WHERE id='trend'").title,payload.title);
+
+  const gift = f.row("SELECT * FROM products WHERE id='ozon'");
+  const changed = await f.call("/admin/products",{...gift,stock:5});
+  assert.equal(changed.status,200);
+  assert.equal((await f.call("/admin/products",{...gift,stock:9})).status,409);
+  assert.equal(f.row("SELECT stock FROM products WHERE id='ozon'").stock,5);
+  assert.equal(f.row("SELECT count(*) n FROM operations WHERE kind='product_update'").n,1);
+});
+
+test("photo upload retries remain successful under concurrency and at the daily quota", async t => {
+  const f=fixture(t);
+  await f.call("/track",{track:"parent"},2);
+  const bytes=Uint8Array.of(137,80,78,71,13,10,26,10,0);
+  const upload=(key:string, id=2)=>worker.fetch(new Request("https://club.test/api/attachments",{
+    method:"POST",headers:{Authorization:auth(id),"Content-Type":"image/png","Idempotency-Key":key},
+    body:bytes,
+  }),f.env);
+  for(let n=0;n<29;n++) f.db.prepare("INSERT INTO attachments(id,user_id,track,mime,size,bytes) VALUES(?,'2','parent','image/png',?,?)").run(String(n),bytes.length,bytes);
+  const key=randomUUID();
+  assert.deepEqual((await Promise.all([upload(key),upload(key)])).map(r=>r.status),[200,200]);
+  assert.equal((await upload(randomUUID())).status,429);
+  assert.equal((await upload(key)).status,200);
+  await f.call("/track",{track:"parent"},3);
+  assert.equal((await upload(key,3)).status,409);
+  assert.equal(f.row("SELECT count(*) n FROM attachments").n,30);
+});

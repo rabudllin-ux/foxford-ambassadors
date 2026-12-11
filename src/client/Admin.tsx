@@ -138,16 +138,24 @@ export function Admin({
   const saveLock = useRef(false);
   const set = (name: string, value: any) =>
     setForm((old) => ({ ...old, [name]: value }));
+  const [loadError, setLoadError] = useState("");
   async function load() {
     const version = ++loadVersion.current;
-    const result = await api("/admin/overview",undefined,undefined,undefined,track);
-    if (version !== loadVersion.current) return;
-    setData(result);
-    setConfig(result.settings);
+    setLoadError("");
+    try {
+      const result = await api("/admin/overview",undefined,undefined,undefined,track);
+      if (version !== loadVersion.current) return;
+      setData(result);
+      setConfig(result.settings);
+    } catch (e) {
+      if (version !== loadVersion.current) return;
+      setLoadError((e as Error).message);
+      throw e;
+    }
   }
   useEffect(() => {
     setData(null);setModal(null);setSection("queue");setActivityOffset(0);setFilter("pending");setShowArchive(false);
-    load().catch((e) => onError(e.message));
+    load().catch(() => {});
     return ()=>{loadVersion.current++;};
   }, [track]);
   const activityList = section === "orders" ? "orders" : "submissions";
@@ -188,10 +196,11 @@ export function Admin({
       }
       if(path === "missions") payload={...payload,deadline:payload.deadline ? new Date(payload.deadline).toISOString() : null};
       await api("/admin/" + path, payload, modal?.key,undefined,track);
-      await load();
-      await refreshPublic();
       setModal(null);
       onSuccess("Изменения сохранены");
+      const refreshed = await Promise.allSettled([load(), refreshPublic()]);
+      if (refreshed.some(result => result.status === "rejected"))
+        setError("Изменения сохранены. Нажмите «Обновить», чтобы увидеть их в списках.");
     } catch (e) {
       setError((e as Error).message);
       onError((e as Error).message);
@@ -203,7 +212,10 @@ export function Admin({
   if (!data || !config)
     return (
       <div className="panel">
-        <RefreshCw className="spinner" /> Загружаем управление…
+        {loadError ? <>
+          <p role="alert">{loadError}</p>
+          <button onClick={() => load().catch(() => {})}>Повторить загрузку</button>
+        </> : <><RefreshCw className="spinner" /> Загружаем управление…</>}
       </div>
     );
   const setConfigField = (name: string, value: any) =>
@@ -233,7 +245,10 @@ export function Admin({
         <button
           className="secondary"
           disabled={busy}
-          onClick={() => load().catch((e) => onError(e.message))}
+          onClick={() => {
+            setError("");
+            Promise.all([load(),refreshPublic()]).catch(e => onError(e.message));
+          }}
         >
           <RefreshCw size={17} />
           Обновить

@@ -7,8 +7,35 @@ export function Communications({track,data,refresh,onError}:{track:string;data:R
  const lock=useRef(false), key=useRef("");
  const count=data.audience_counts.filter((r:Row)=>audience==="all"||r.track===audience).reduce((n:number,r:Row)=>n+r.n,0);
  const example=(body:string)=>body.replaceAll("{details}","Спасибо за участие! В копилке ещё 50 баллов.").replaceAll("{mission}","Семейная история").replaceAll("{points}","50").replaceAll("{reason}","Уточните ссылку").replaceAll("{gift}","Подарок клуба").replaceAll("{delivery}","Готовим отправку");
- async function saveTemplate(row:Row){if(lock.current)return;lock.current=true;setBusy(true);try{const id=row.requestKey || requestKey();row.requestKey=id;await api("/admin/notification-template",{event:row.event,version:row.version,body:row.body},id,undefined,track);const fresh=await api("/admin/overview",undefined,undefined,undefined,track);setTemplates(old => old.map(t => t.event === row.event ? fresh.notification_templates.find((saved:Row) => saved.event === row.event) || t : t));setResult("Текст сохранён. Новые уведомления будут приходить с ним.");await refresh();}catch(e){onError((e as Error).message);}finally{lock.current=false;setBusy(false);}}
- async function send(){if(lock.current||!preview)return;lock.current=true;setBusy(true);try{await api("/admin/broadcast",{text,audience,confirmed:true},key.current,undefined,track);setResult("Рассылка добавлена в очередь. Статистика доставки — ниже.");setPreview(false);setText("");await refresh();}catch(e){onError((e as Error).message);}finally{lock.current=false;setBusy(false);}}
+ async function saveTemplate(row:Row) {
+   if (lock.current) return;
+   lock.current = true;
+   setBusy(true);
+   try {
+     row.requestKey ||= requestKey();
+     const saved = await api("/admin/notification-template", {
+       event:row.event, version:row.version, body:row.body,
+     },row.requestKey,undefined,track);
+     setTemplates(old => old.map(t => t.event === row.event
+       ? { ...t, body:saved.body, version:saved.version+1, requestKey:undefined }
+       : t));
+     setResult("Текст сохранён. Новые уведомления будут приходить с ним.");
+   } catch (e) { onError((e as Error).message); }
+   finally { lock.current = false; setBusy(false); }
+ }
+ async function send() {
+   if (lock.current || !preview) return;
+   lock.current = true;
+   setBusy(true);
+   try {
+     await api("/admin/broadcast",{text,audience,confirmed:true},key.current,undefined,track);
+     setResult("Рассылка добавлена в очередь. Статистика доставки — ниже.");
+     setPreview(false);
+     setText("");
+     await refresh().catch(() => setResult("Рассылка добавлена в очередь. Нажмите «Обновить доставку», чтобы увидеть статистику."));
+   } catch (e) { onError((e as Error).message); }
+   finally { lock.current = false; setBusy(false); }
+ }
  return <section className="panel communications"><h3>Уведомления в боте</h3><p>Бот сообщает о принятии решения, уточнениях, баллах и подарках. Доставка идёт через очередь с обработкой раз в пять минут; время зависит от числа сообщений. Пользователь должен запустить бота; если он заблокирован, сообщение не доставится.</p><p className="small muted">Пустое поле оставляет стандартный текст. Доступны подстановки: {"{details}"} — полное стандартное сообщение; {"{mission}"}, {"{points}"}, {"{reason}"}, {"{gift}"}, {"{delivery}"}. Текст без HTML. Уже поставленные в очередь сообщения не меняются.</p>
  {result && <p className="notice" role="status">{result}</p>}
  {templates.filter(r=>track!=="parent"||r.event!=="points").filter(r=>track!=="student"||r.event!=="reach").map(row=><details key={row.event}><summary>{events[row.event] || row.event}</summary><label className="field"><span>Текст уведомления</span><textarea rows={4} maxLength={2000} disabled={busy} value={row.body} placeholder="Оставьте пустым для стандартного сообщения" onChange={e=>setTemplates(old=>old.map(r=>r.event===row.event?{...r,body:e.target.value,requestKey:undefined}:r))} /></label><p className="message-preview">{example(row.body || "{details}")}</p><div className="communication-actions"><small>Это пример. В боте появятся данные конкретного события.</small><button type="button" disabled={busy} onClick={()=>saveTemplate(row)}>Сохранить текст</button></div></details>)}

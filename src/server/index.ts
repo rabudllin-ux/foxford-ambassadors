@@ -178,6 +178,22 @@ async function operation(
   }
   return { id, ...data };
 }
+async function saveCatalogEntry(
+  env: Env, user: Row, key: string, kind: "mission_update" | "product_update",
+  id: string, track: Track, write: D1PreparedStatement, conflict: string,
+) {
+  const operationKind = track === "parent" ? "parent_" + kind : kind;
+  const [change] = await env.DB.batch([
+    write,
+    statement(env, `INSERT INTO operations(id,kind,actor,target,ref,data,track)
+      SELECT ?,?,?,?,?,'{}',? WHERE changes()=1`, key, operationKind, user.id, user.id, id, track),
+  ]);
+  if (change.meta.changes) return json({ id });
+  const saved = await first(env,"SELECT actor,kind,ref,track FROM operations WHERE id=?",key);
+  if (saved && saved.actor === user.id && saved.kind === operationKind && saved.ref === id && saved.track === track)
+    return json({ id });
+  return fail(conflict,409);
+}
 async function publicData(env: Env, track: Track = "student") {
   return {
     track,
@@ -279,15 +295,15 @@ async function api(request: Request, env: Env): Promise<Response> {
     const jpeg = bytes.length > 3 && bytes[0]===255 && bytes[1]===216 && bytes[2]===255;
     const webp = bytes.length > 12 && new TextDecoder().decode(bytes.slice(0,4))==="RIFF" && new TextDecoder().decode(bytes.slice(8,12))==="WEBP";
     if (!(mime === "image/png" && png || mime === "image/jpeg" && jpeg || mime === "image/webp" && webp)) fail("Можно загрузить PNG, JPEG или WebP до 1 МБ.");
-    const quota = await first(env,"SELECT count(*) AS n FROM attachments WHERE user_id=? AND created_at>=strftime('%Y-%m-%dT00:00:00.000Z','now')",user.id);
-    if (quota!.n >= 30) fail("На сегодня лимит загрузок исчерпан. Попробуйте завтра.",429);
     const id = keyFor(request);
-    const old = await first(env,"SELECT user_id FROM attachments WHERE id=?",id);
-    if (old && old.user_id !== user.id) fail("Ключ файла уже использован.",409);
-    if (!old) await statement(env,"INSERT INTO attachments(id,user_id,track,mime,size,bytes) VALUES(?,?,'parent',?,?,?)",id,user.id,mime,bytes.length,bytes.buffer).run().catch(error=>{
-      if (String(error).includes("UPLOAD_LIMIT")) fail("На сегодня лимит загрузок исчерпан.",429);
+    await statement(env,`INSERT INTO attachments(id,user_id,track,mime,size,bytes)
+      SELECT ?,?,'parent',?,?,? WHERE NOT EXISTS(SELECT 1 FROM attachments WHERE id=?)`,
+      id,user.id,mime,bytes.length,bytes.buffer,id).run().catch(error=>{
+      if (String(error).includes("UPLOAD_LIMIT")) fail("На сегодня лимит загрузок исчерпан. Попробуйте завтра.",429);
       throw error;
     });
+    const saved = await first(env,"SELECT user_id FROM attachments WHERE id=?",id);
+    if (saved?.user_id !== user.id) fail("Ключ файла уже использован.",409);
     return json({id});
   }
   if (method === "GET" && path.startsWith("/api/attachments/")) {
@@ -297,11 +313,12 @@ async function api(request: Request, env: Env): Promise<Response> {
     const stored = file!.bytes;
     const bytes = stored instanceof ArrayBuffer ? new Uint8Array(stored) : ArrayBuffer.isView(stored) ? new Uint8Array(stored.buffer,stored.byteOffset,stored.byteLength) : Array.isArray(stored) ? Uint8Array.from(stored) : null;
     if (!bytes || bytes.byteLength !== file!.size) return fail("Не удалось прочитать скриншот.",500);
-    return new Response(bytes.buffer as ArrayBuffer,{headers:{"Content-Type":file!.mime,"Cache-Control":"private, no-store","Content-Disposition":"inline"}});
+    return new Response(new Uint8Array(bytes).buffer as ArrayBuffer,{headers:{"Content-Type":file!.mime,"Cache-Control":"private, no-store","Content-Disposition":"inline"}});
   }
   if (method === "POST" && path === "/api/submissions") {
     const b = await body(request),
       id = keyFor(request),
+      comment = textField(b.comment || "", "Комментарий", 2000,0),
       normalized = b.url ? publicationIdentity(textField(b.url, "Ссылка", 2000)) : null;
     async function alreadySubmitted() {
       const existing = await first(env, "SELECT * FROM submissions WHERE id=?", id);
@@ -309,7 +326,7 @@ async function api(request: Request, env: Env): Promise<Response> {
       if (
         existing.user_id !== user.id ||
         (user.track === "student" && normalized && existing.video_key.replace(/^tiktok:0+/, "tiktok:") !== normalized.key) ||
-        (user.track === "parent" && (existing.url !== (normalized?.url || "") || existing.comment !== (b.comment || "").trim() || (existing.attachment_id || null) !== (b.attachment_id || null))) || existing.track !== user.track ||
+        (user.track === "parent" && (existing.url !== (normalized?.url || "") || existing.comment !== comment || (existing.attachment_id || null) !== (b.attachment_id || null))) || existing.track !== user.track ||
         existing.mission_id !== b.mission_id
       )
         fail("Ключ заявки уже использован.", 409);
@@ -352,7 +369,7 @@ async function api(request: Request, env: Env): Promise<Response> {
       published.toISOString(),
       weekKey(published),
       new Date(published.getTime() + 14 * 86400_000).toISOString(),
-      user.track, normalized?.platform || "fact", textField(b.comment || "", "Комментарий", 2000,0),
+      user.track, normalized?.platform || "fact", comment,
       b.attachment_id ? textField(b.attachment_id,"Скриншот",80) : null,
     ).run().catch(async (error) => {
       if (!(await alreadySubmitted())) throw error;
@@ -470,12 +487,15 @@ async function api(request: Request, env: Env): Promise<Response> {
     const jpeg=bytes.length>3 && bytes[0]===255 && bytes[1]===216 && bytes[2]===255;
     const webp=bytes.length>12 && new TextDecoder().decode(bytes.slice(0,4))==="RIFF" && new TextDecoder().decode(bytes.slice(8,12))==="WEBP";
     if(!(mime==="image/png"&&png || mime==="image/jpeg"&&jpeg || mime==="image/webp"&&webp)) fail("Выберите PNG, JPEG или WebP до 1 МБ.");
-    const id=keyFor(request),old=await first(env,"SELECT actor,track FROM catalog_images WHERE id=?",id);
-    if(old && (old.actor!==user.id || old.track!==adminTrack)) fail("Выберите фото заново.",409);
-    if(!old) {
-      const quota=await first(env,"SELECT count(*) n FROM catalog_images WHERE actor=? AND created_at>=strftime('%Y-%m-%dT00:00:00.000Z','now')",user.id);
-      if(quota!.n>=100) fail("На сегодня достаточно загрузок. Попробуйте завтра.",429);
-      await statement(env,"INSERT INTO catalog_images(id,actor,track,mime,bytes) VALUES(?,?,?,?,?)",id,user.id,adminTrack,mime,bytes.buffer).run();
+    const id = keyFor(request);
+    const change = await statement(env,`INSERT INTO catalog_images(id,actor,track,mime,bytes)
+      SELECT ?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM catalog_images WHERE id=?)
+      AND (SELECT count(*) FROM catalog_images WHERE actor=? AND created_at>=strftime('%Y-%m-%dT00:00:00.000Z','now'))<100`,
+      id,user.id,adminTrack,mime,bytes.buffer,id,user.id).run();
+    if (!change.meta.changes) {
+      const saved = await first(env,"SELECT actor,track FROM catalog_images WHERE id=?",id);
+      if (!saved) return fail("На сегодня достаточно загрузок. Попробуйте завтра.",429);
+      if (saved?.actor !== user.id || saved.track !== adminTrack) fail("Выберите фото заново.",409);
     }
     return json({id});
   }
@@ -664,8 +684,9 @@ async function api(request: Request, env: Env): Promise<Response> {
     return json(await operation(env,request,user,"track_change",target,"track",{track,expected_track:trackValue(b.expected_track),reason:textField(b.reason,"Причина смены",1000,3)},adminTrack));
   }
   if (method === "POST" && path === "/api/admin/missions") {
-    const id = b.id ? textField(b.id, "ID", 80) : keyFor(request);
-    const old = await first(env,"SELECT track,archived_at FROM missions WHERE id=?",id);
+    const key = keyFor(request);
+    const id = b.id ? textField(b.id, "ID", 80) : key;
+    const old = await first(env,"SELECT track,archived_at,version FROM missions WHERE id=?",id);
     if (old && old.track !== adminTrack) fail("Миссия относится к другому треку.",409);
     if(old?.archived_at) fail("Миссия завершена. Создайте новую, чтобы пригласить участников.",409);
     const deadline=b.deadline ? new Date(String(b.deadline)) : null;
@@ -680,10 +701,11 @@ async function api(request: Request, env: Env): Promise<Response> {
       fail("Выберите сложность.");
     const usesReachTable = adminTrack === "parent" && b.reach_enabled && b.reach_table;
     const bonus = (key: string) => adminTrack === "student" || usesReachTable ? integer(b[key], "Баллы за охваты / просмотры") : 0;
-    await env.DB.batch([
-      statement(
+    const version = b.version === undefined ? (old?.version || 0) : integer(b.version,"Версия",0,1000000000);
+    const write = statement(
         env,
-        `INSERT INTO missions(id,title,description,difficulty,base,bonus1,bonus2,bonus3,active,position,track,proof_type,platforms,reach_enabled,reach_terms,deadline,reach_table) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,description=excluded.description,difficulty=excluded.difficulty,base=excluded.base,bonus1=excluded.bonus1,bonus2=excluded.bonus2,bonus3=excluded.bonus3,active=excluded.active,position=excluded.position,proof_type=excluded.proof_type,platforms=excluded.platforms,reach_enabled=excluded.reach_enabled,reach_terms=excluded.reach_terms,deadline=excluded.deadline,reach_table=excluded.reach_table,version=missions.version+1`,
+        `INSERT INTO missions(id,title,description,difficulty,base,bonus1,bonus2,bonus3,active,position,track,proof_type,platforms,reach_enabled,reach_terms,deadline,reach_table) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM operations WHERE id=?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,description=excluded.description,difficulty=excluded.difficulty,base=excluded.base,bonus1=excluded.bonus1,bonus2=excluded.bonus2,bonus3=excluded.bonus3,active=excluded.active,position=excluded.position,proof_type=excluded.proof_type,platforms=excluded.platforms,reach_enabled=excluded.reach_enabled,reach_terms=excluded.reach_terms,deadline=excluded.deadline,reach_table=excluded.reach_table,version=missions.version+1
+          WHERE missions.track=excluded.track AND missions.archived_at IS NULL AND missions.version=?`,
         id,
         textField(b.title, "Название", 150),
         textField(b.description, "Описание", 12000),
@@ -699,22 +721,14 @@ async function api(request: Request, env: Env): Promise<Response> {
         adminTrack === "parent" && b.reach_enabled ? textField(b.reach_terms || "","Условия бонуса за охваты",4000,usesReachTable ? 0 : 5) : "",
         deadline?.toISOString() || null,
         usesReachTable ? 1 : 0,
-      ),
-      statement(
-        env,
-        "INSERT INTO operations(id,kind,actor,target,ref,data,track) VALUES(?,?,?,?,?,?,?)",
-        crypto.randomUUID(),
-        adminTrack === "parent" ? "parent_mission_update" : "mission_update",
-        user.id,
-        user.id,
-        id,
-        "{}",adminTrack,
-      ),
-    ]);
-    return json({ id });
+        key,version,
+    );
+    return saveCatalogEntry(env,user,key,"mission_update",id,adminTrack,write,
+      "Миссия изменилась. Обновите список и откройте её заново.");
   }
   if (method === "POST" && path === "/api/admin/products") {
-    const id = b.id ? textField(b.id, "ID", 80) : keyFor(request);
+    const key = keyFor(request);
+    const id = b.id ? textField(b.id, "ID", 80) : key;
     const old = await first(env,"SELECT track FROM products WHERE id=?",id);
     if (old && old.track !== adminTrack) fail("Подарок относится к другому треку.",409);
     if (!["certificate", "tech"].includes(b.category))
@@ -723,10 +737,9 @@ async function api(request: Request, env: Env): Promise<Response> {
     if(!["certificate","tech","merch","foxies","promo","other"].includes(kind)) fail("Выберите тип подарка.");
     const imageId=b.image_id ? textField(b.image_id,"Фото",80) : null;
     if(imageId && !await first(env,"SELECT id FROM catalog_images WHERE id=? AND track=?",imageId,adminTrack)) fail("Фото относится к другому разделу.");
-    const changes = await env.DB.batch([
-      statement(
+    const write = statement(
         env,
-        `INSERT INTO products(id,name,description,category,price,stock,min_videos,requires_top,active,track,kind,image_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,category=excluded.category,price=excluded.price,stock=excluded.stock,min_videos=excluded.min_videos,requires_top=excluded.requires_top,active=excluded.active,kind=excluded.kind,image_id=excluded.image_id,version=products.version+1 WHERE products.version=?`,
+        `INSERT INTO products(id,name,description,category,price,stock,min_videos,requires_top,active,track,kind,image_id) SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM operations WHERE id=?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,category=excluded.category,price=excluded.price,stock=excluded.stock,min_videos=excluded.min_videos,requires_top=excluded.requires_top,active=excluded.active,kind=excluded.kind,image_id=excluded.image_id,version=products.version+1 WHERE products.track=excluded.track AND products.version=?`,
         id,
         textField(b.name, "Название", 150),
         textField(b.description || "", "Описание", 2000, 0),
@@ -737,25 +750,10 @@ async function api(request: Request, env: Env): Promise<Response> {
         adminTrack === "student" && b.requires_top ? 1 : 0,
         b.active ? 1 : 0,
         adminTrack,kind,imageId,
-        Number(b.version || 0),
-      ),
-      statement(
-        env,
-        "INSERT INTO operations(id,kind,actor,target,ref,data,track) VALUES(?,?,?,?,?,?,?)",
-        crypto.randomUUID(),
-        adminTrack === "parent" ? "parent_product_update" : "product_update",
-        user.id,
-        user.id,
-        id,
-        "{}",adminTrack,
-      ),
-    ]);
-    if (!changes[0].meta.changes)
-      fail(
-        "Подарок изменился, возможно оформлен обмен. Обновите список и повторите правку.",
-        409,
-      );
-    return json({ id });
+        key,integer(b.version ?? 0,"Версия",0,1000000000),
+    );
+    return saveCatalogEntry(env,user,key,"product_update",id,adminTrack,write,
+      "Подарок изменился, возможно оформлен обмен. Обновите список и повторите правку.");
   }
   if (method === "POST" && path === "/api/admin/settings") {
     let chat: string | undefined;

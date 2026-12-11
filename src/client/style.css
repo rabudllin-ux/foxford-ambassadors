@@ -2630,3 +2630,5 @@ textarea { resize: vertical; }
 .status-badge { margin-top: 6px; max-width: 100%; font-weight: 700; }
 .status-badge svg { flex-shrink: 0; }
 .badge.yellow { background: #fff1be; color: #614600; }
+
+.notice.warning { flex-wrap: wrap; }

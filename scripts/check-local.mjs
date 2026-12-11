@@ -84,7 +84,8 @@ assert.equal(Date.parse(acceptedVideo.payout_due_at) - Date.parse(acceptedVideo.
 assert.equal((await call("/admin/views", {
   id: key, views: 1000, sampled_at: new Date().toISOString(), evidence: "Локальная проверка",
 })).status, 409);
-const newMission = await call("/admin/missions", {
+const missionKey = randomUUID();
+const missionRequest = {
   title: "Local QA mission",
   description: "Local integration test only",
   difficulty: "simple",
@@ -94,8 +95,16 @@ const newMission = await call("/admin/missions", {
   bonus3: 100,
   active: false,
   position: 50,
-});
+};
+const newMission = await call("/admin/missions", missionRequest, undefined, missionKey);
 assert.equal(newMission.status, 200, JSON.stringify(newMission.data));
+assert.deepEqual((await call("/admin/missions", missionRequest, undefined, missionKey)).data,newMission.data);
+const savedMission = (await call("/admin/overview")).data.all_missions.find(m => m.id === newMission.data.id);
+assert.equal(savedMission.version,1);
+assert.equal((await call("/admin/missions",{...savedMission,version:0})).status,409);
+const audit = (await call("/admin/audit?category=missions")).data.operations.filter(op => op.id === missionKey);
+assert.equal(audit.length,1,"D1 should record exactly one committed mission change");
+assert.equal(audit[0].subject,missionRequest.title);
 const settings = overview.data.settings;
 assert.equal(
   (
@@ -131,5 +140,5 @@ assert.equal(
   400,
 );
 console.log(
-  "Local API checks passed: authentication, permissions, submission, idempotent approval, immutable rewards, mission creation, wheel validation, five-day warning.",
+  "Local API checks passed: authentication, permissions, submission, idempotent approval, immutable rewards, mission replay and audit, wheel validation, five-day warning.",
 );
