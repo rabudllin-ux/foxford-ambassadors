@@ -317,6 +317,7 @@ export function Admin({
                     </button>
                   </>
                 )}
+                {parent && s.reach_enabled === 1 && s.status === "approved" && <><small>{s.reach_terms}</small>{s.reach_settled ? <small>Бонус за охваты: {s.views_bonus} баллов</small> : manager && <button className="secondary" disabled={busy || new Date(s.payout_due_at).getTime() > Date.now()} onClick={()=>edit("reach",{id:s.id,title:s.mission_title,amount:0,evidence:""})}>Добавить бонус за охваты</button>}<small>Проверка охватов с {date(s.payout_due_at)} МСК</small></>}
                 {!parent && s.status === "approved" && s.views === null && (
                   <button
                     className="secondary"
@@ -669,7 +670,7 @@ export function Admin({
           }}
         >
           <h3>Правила участия</h3>
-          {parent ? <p className="notice">Без недельного лимита. Миссия принимается один раз, после отказа разрешено исправление. Баллы выдаются сразу после принятия. Топ-амбассадорства нет.</p> : <>
+          {parent ? <p className="notice">Без недельного лимита. Миссия принимается один раз, после отказа разрешено исправление. Основные баллы добавляются после принятия; бонус за охваты — вручную через 14 дней, если включён в миссии. Топ-амбассадорства нет.</p> : <>
           <div className="form-grid">
             <N
               label="Общий лимит роликов в неделю"
@@ -853,7 +854,7 @@ export function Admin({
                         form.action === "approve"
                           ? "Принять работу"
                           : "Отклонить работу",
-                      views: "Учесть просмотры",
+                      reach: "Бонус за охваты", views: "Учесть просмотры",
                       adjust: "Корректировка баланса",
                       order: "Обработка обмена",
                       reset: "Запланировать обнуление",
@@ -882,7 +883,7 @@ export function Admin({
                   mission: "missions",
                   product: "products",
                   review: "review",
-                  views: "views",
+                  reach: "reach-bonus", views: "views",
                   adjust: "adjust",
                   order: "orders",
                   reset: "resets",
@@ -905,6 +906,7 @@ export function Admin({
                 save(routes[modal.type], payload);
               }}
             >
+              {modal.type === "reach" && <><p>{form.title}</p><p>Основные баллы уже добавлены. Укажите бонус по условиям миссии и сохраните итоги проверки охватов. Повторное начисление недоступно, в том числе при нулевом бонусе.</p><N label="Бонус, баллов" name="amount" form={form} set={set} max={1000000} /><F label="Итоги проверки охватов"><textarea required minLength={5} maxLength={2000} value={form.evidence} onChange={e=>set("evidence",e.target.value)} /></F></>}
               {modal.type === "track" && <><p>{form.name} · {form.user_id}</p><p>Балансы, задания и покупки не переносятся между треками. Они сохраняются в прежнем треке.</p><F label="Новый трек"><select value={form.track} onChange={e=>set("track",e.target.value)}><option value="student">Ученик</option><option value="parent">Родитель</option></select></F><F label="Причина смены"><textarea required minLength={3} maxLength={1000} value={form.reason} onChange={e=>set("reason",e.target.value)} /></F></>}
               {modal.type === "mission" && (
                 <>
@@ -925,6 +927,7 @@ export function Admin({
                       onChange={(e) => set("description", e.target.value)}
                     />
                   </F>
+                  {parent && <><T label="Дополнительный бонус за охваты" name="reach_enabled" form={form} set={set} />{form.reach_enabled ? <F label="Условия бонуса для участника"><textarea required minLength={5} maxLength={4000} value={form.reach_terms || ""} onChange={e=>set("reach_terms",e.target.value)} placeholder="Какие охваты учитываем и сколько дополнительных баллов можно получить" /><small>Бонус добавляет администратор не раньше 14 дней после отправки решения. Условия сохраняются у участника при отправке.</small></F> : null}</>}
                   {parent && <F label="Как подтвердить выполнение"><select value={form.proof_type || "fact"} onChange={e=>set("proof_type",e.target.value)}><option value="fact">Факт выполнения и комментарий</option><option value="link">Ссылка на публикацию</option><option value="screenshot">Обязательный скриншот</option></select></F>}
                   <F label="Разрешённые платформы"><div className="platform-options">{[["tiktok","TikTok"],["youtube","YouTube / Shorts"],["vk","ВКонтакте"],["telegram","Telegram"],["instagram","Instagram / Reels"],["rutube","Rutube"],["dzen","Дзен"],["other","Другие сайты"]].map(([id,label])=>{const selected=typeof form.platforms==="string"?JSON.parse(form.platforms || "[]"):(form.platforms || []);return <label key={id}><input type="checkbox" checked={selected.includes(id)} onChange={e=>set("platforms",JSON.stringify(e.target.checked?[...selected,id]:selected.filter((p:string)=>p!==id)))} />{label}</label>;})}</div><small>Пустой список — любая платформа. Для заданий без ссылки список не нужен.</small></F>
                   <F label="Сложность">

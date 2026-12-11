@@ -359,3 +359,48 @@ test("existing reviewer-admin roles never silently gain program management after
   assert.equal((await f.call("/admin/settings",{},2)).status,403);
   assert.equal((await f.call("/admin/access",undefined,2)).status,403);
 });
+
+test("parent reach bonus snapshots terms, waits 14 submission days, and settles only once without touching student points",async t=>{
+  const f=fixture(t);await f.call("/track",{track:"parent"},2);
+  const mission={id:"reach-parent",title:"История семьи",description:"Поделитесь впечатлениями",difficulty:"simple",base:60,bonus1:0,bonus2:0,bonus3:0,active:true,position:1,proof_type:"fact",platforms:[],reach_enabled:true,reach_terms:"До 150 баллов за охваты, итоги через 14 дней."};
+  assert.equal((await f.call("/admin/missions",{...mission,reach_terms:""},1,randomUUID(),parentHeaders)).status,400);
+  assert.equal((await f.call("/admin/missions",mission,1,randomUUID(),parentHeaders)).status,200);
+  const key=randomUUID();
+  assert.equal((await f.call("/submissions",{mission_id:mission.id,comment:"Семейная история",confirmed:true},2,key)).status,201);
+  assert.equal((await f.call("/submissions",{mission_id:mission.id,confirmed:true},2)).data.error,"Вы уже отправляли решение на эту миссию. Поучаствуйте в других активностях!");
+  assert.equal((await f.call("/admin/missions",{...mission,reach_enabled:false},1,randomUUID(),parentHeaders)).status,200);
+  assert.equal(f.row(`SELECT reach_enabled FROM submissions WHERE id='${key}'`).reach_enabled,1);
+  assert.equal(f.row(`SELECT reach_terms FROM submissions WHERE id='${key}'`).reach_terms,mission.reach_terms);
+  const payload={id:key,amount:150,evidence:"Снимок статистики, 2000 просмотров"};
+  assert.equal((await f.call("/admin/reach-bonus",payload,2,randomUUID(),parentHeaders)).status,403);
+  assert.equal((await f.call("/admin/reach-bonus",payload,1,randomUUID(),parentHeaders)).status,409);
+  assert.equal((await f.call("/admin/review",{id:key,action:"approve"},1,randomUUID(),parentHeaders)).status,200);
+  assert.equal(f.row("SELECT points FROM parent_wallets WHERE user_id='2'").points,60);
+  assert.equal((await f.call("/admin/reach-bonus",payload,1,randomUUID(),parentHeaders)).status,409);
+  f.db.prepare("UPDATE submissions SET created_at='2020-01-01T00:00:00.000Z' WHERE id=?").run(key);
+  const settle=randomUUID();
+  assert.equal((await f.call("/admin/reach-bonus",payload,1,settle,parentHeaders)).status,200);
+  assert.equal((await f.call("/admin/reach-bonus",payload,1,settle,parentHeaders)).status,200);
+  assert.equal((await f.call("/admin/reach-bonus",payload,1,randomUUID(),parentHeaders)).status,409);
+  assert.equal(f.row("SELECT points FROM parent_wallets WHERE user_id='2'").points,210);
+  assert.equal(f.row("SELECT points FROM users WHERE id='2'").points,0);
+  assert.equal(f.row("SELECT count(*) n FROM ledger WHERE label LIKE 'Бонус за охваты:%'").n,1);
+  assert.equal((await f.call("/admin/reach-bonus",payload)).status,403);
+});
+
+test("parent reach zero outcome closes review, default missions reject bonuses and moderator cannot add them",async t=>{
+  const f=fixture(t);await f.call("/track",{track:"parent"},2);
+  f.db.exec("INSERT INTO missions(id,title,description,difficulty,base,bonus1,bonus2,bonus3,track,proof_type,reach_enabled,reach_terms) VALUES('reach-zero','Миссия','Условия','simple',10,0,0,0,'parent','fact',1,'Бонус по охватам после проверки'),('no-reach','Миссия','Условия','simple',10,0,0,0,'parent','fact',0,'')");
+  for(const id of ['reach-zero','no-reach']){
+    const key=randomUUID();await f.call("/submissions",{mission_id:id,confirmed:true},2,key);
+    await f.call("/admin/review",{id:key,action:"approve"},1,randomUUID(),parentHeaders);
+    f.db.prepare("UPDATE submissions SET created_at='2020-01-01T00:00:00.000Z' WHERE id=?").run(key);
+    const payload={id:key,amount:0,evidence:"Условия бонуса пока не достигнуты"};
+    f.db.exec("UPDATE users SET role='moderator' WHERE id='2'");
+    assert.equal((await f.call("/admin/reach-bonus",payload,2,randomUUID(),parentHeaders)).status,403);
+    assert.equal((await f.call("/admin/reach-bonus",{...payload,amount:-1},1,randomUUID(),parentHeaders)).status,400);
+    assert.equal((await f.call("/admin/reach-bonus",payload,1,randomUUID(),parentHeaders)).status,id==='reach-zero'?200:409);
+    if(id==='reach-zero')assert.equal((await f.call("/admin/reach-bonus",payload,1,randomUUID(),parentHeaders)).status,409);
+  }
+  assert.equal(f.row("SELECT points FROM parent_wallets WHERE user_id='2'").points,20);
+});

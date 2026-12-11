@@ -153,6 +153,13 @@
       "path": "/api/admin/resets/cancel",
       "endpoint": "cancelReset",
       "role": "manager"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/reach-bonus",
+      "endpoint": "settleParentReachBonus",
+      "role": "manager",
+      "note": "Parent only; approved submission with snapshotted reach terms; at least 14 days from submission; once only including zero; amount integer 0..1000000, evidence required. Atomic ledger and wallet. Non-owner cannot review own participation."
     }
   ]
 }

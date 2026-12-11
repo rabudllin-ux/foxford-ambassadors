@@ -15,7 +15,7 @@ CREATE TABLE missions (
  id TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL, difficulty TEXT NOT NULL CHECK(difficulty IN ('simple','complex')),
  base INTEGER NOT NULL CHECK(base>=0), bonus1 INTEGER NOT NULL CHECK(bonus1>=0), bonus2 INTEGER NOT NULL CHECK(bonus2>=0), bonus3 INTEGER NOT NULL CHECK(bonus3>=0),
  active INTEGER NOT NULL DEFAULT 1 CHECK(active IN(0,1)), position INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1
-, started_at TEXT, track TEXT NOT NULL DEFAULT 'student' CHECK(track IN('student','parent')), proof_type TEXT NOT NULL DEFAULT 'link' CHECK(proof_type IN('link','fact','screenshot')), platforms TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(platforms)));
+, started_at TEXT, track TEXT NOT NULL DEFAULT 'student' CHECK(track IN('student','parent')), proof_type TEXT NOT NULL DEFAULT 'link' CHECK(proof_type IN('link','fact','screenshot')), platforms TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(platforms)), reach_enabled INTEGER NOT NULL DEFAULT 0 CHECK(reach_enabled IN(0,1)), reach_terms TEXT NOT NULL DEFAULT '');
 
 CREATE TABLE submissions (
  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), mission_id TEXT NOT NULL REFERENCES missions(id),
@@ -25,7 +25,7 @@ CREATE TABLE submissions (
  views INTEGER, views_bonus INTEGER, evidence TEXT, sampled_at TEXT, reviewed_by TEXT, settled_by TEXT,
  created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 , payout_due_at TEXT GENERATED ALWAYS AS
-  (strftime('%Y-%m-%dT%H:%M:%fZ', created_at, '+14 days')) VIRTUAL, base_paid INTEGER NOT NULL DEFAULT 0 CHECK (base_paid IN (0,1)), spins_on_payout INTEGER NOT NULL DEFAULT 0 CHECK (spins_on_payout >= 0), referral_on_payout INTEGER CHECK (referral_on_payout >= 0), track TEXT NOT NULL DEFAULT 'student' CHECK(track IN('student','parent')), platform TEXT NOT NULL DEFAULT 'tiktok', comment TEXT NOT NULL DEFAULT '', attachment_id TEXT);
+  (strftime('%Y-%m-%dT%H:%M:%fZ', created_at, '+14 days')) VIRTUAL, base_paid INTEGER NOT NULL DEFAULT 0 CHECK (base_paid IN (0,1)), spins_on_payout INTEGER NOT NULL DEFAULT 0 CHECK (spins_on_payout >= 0), referral_on_payout INTEGER CHECK (referral_on_payout >= 0), track TEXT NOT NULL DEFAULT 'student' CHECK(track IN('student','parent')), platform TEXT NOT NULL DEFAULT 'tiktok', comment TEXT NOT NULL DEFAULT '', attachment_id TEXT, reach_enabled INTEGER NOT NULL DEFAULT 0 CHECK(reach_enabled IN(0,1)), reach_terms TEXT NOT NULL DEFAULT '', reach_settled INTEGER NOT NULL DEFAULT 0 CHECK(reach_settled IN(0,1)));
 
 CREATE INDEX submission_queue ON submissions(status,due_at);
 

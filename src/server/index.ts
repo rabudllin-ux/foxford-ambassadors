@@ -40,7 +40,7 @@ const rows = async (env: Env, sql: string, ...values: any[]): Promise<Row[]> =>
   (await statement(env, sql, ...values).all<Row>()).results;
 type Track = "student" | "parent";
 function trackValue(value: unknown): Track {
-  if (value !== "student" && value !== "parent") fail("Выберите трек «Ученик» или «Родитель».");
+  if (value !== "student" && value !== "parent") fail("Подскажите, Вы родитель или ученик.");
   return value as Track;
 }
 const settings = async (env: Env, track: Track = "student") => {
@@ -105,7 +105,7 @@ async function userFor(request: Request, env: Env): Promise<Row> {
     user.id,
   ))!;
   const wallet = current.track === "parent" ? await first(env, "SELECT points,free_spins,accepted FROM parent_wallets WHERE user_id=?", current.id) : null;
-  if (current.track === "parent" && !wallet) fail("Не удалось загрузить баланс трека. Обратитесь к администратору.",503);
+  if (current.track === "parent" && !wallet) fail("Не удалось открыть Вашу копилку. Пожалуйста, напишите администратору.",503);
   return {
     ...current,
     ...(wallet && { ...wallet, views: 0, top_at: null }),
@@ -250,13 +250,13 @@ async function api(request: Request, env: Env): Promise<Response> {
     const b = await body(request), track = trackValue(b.track);
     await statement(env,"UPDATE users SET track=?,track_chosen=1,inviter=CASE WHEN inviter IN(SELECT id FROM users WHERE track=?) THEN inviter ELSE NULL END WHERE id=? AND track_chosen=0",track,track,user.id).run();
     const saved = await first(env,"SELECT track FROM users WHERE id=?",user.id);
-    if (saved?.track !== track) fail("Трек уже выбран. Для смены обратитесь к администратору.",409);
+    if (saved?.track !== track) fail("Профиль участника уже выбран. Если нужно его изменить, напишите администратору.",409);
     return json({ok:true});
   }
   if (method === "POST" && !path.startsWith("/api/admin/") && !user.track_chosen)
-    fail("Сначала выберите трек в личном кабинете.",409);
+    fail("Сначала подскажите в кабинете, Вы родитель или ученик.",409);
   if (method === "POST" && path === "/api/attachments") {
-    if (user.track !== "parent") fail("Скриншоты доступны в родительском треке.",403);
+    if (user.track !== "parent") fail("К родительским миссиям можно приложить скриншот.",403);
     const bytes = await boundedBytes(request,1048576), mime = request.headers.get("Content-Type") || "";
     const png = bytes.length > 8 && [137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v);
     const jpeg = bytes.length > 3 && bytes[0]===255 && bytes[1]===216 && bytes[2]===255;
@@ -465,9 +465,9 @@ async function api(request: Request, env: Env): Promise<Response> {
       "SELECT * FROM submissions WHERE id=? AND track=?",
       String(b.id),adminTrack,
     );
-    if (!submission) fail("Заявка не найдена.", 404);
+    if (!submission) fail("Не удалось найти отправленное решение. Попробуйте обновить страницу.", 404);
     if (!user.owner && submission!.user_id === user.id)
-      fail("Свою работу должен проверить другой администратор.", 403);
+      fail("Попросите другого администратора проверить результат Вашего участия.", 403);
     const config = await settings(env,adminTrack);
     if (!["approve", "reject"].includes(b.action))
       fail("Некорректное действие.");
@@ -496,9 +496,9 @@ async function api(request: Request, env: Env): Promise<Response> {
       "SELECT * FROM submissions WHERE id=? AND track='student'",
       String(b.id),
     );
-    if (!submission) fail("Заявка не найдена.", 404);
+    if (!submission) fail("Не удалось найти отправленное решение. Попробуйте обновить страницу.", 404);
     if (!user.owner && submission!.user_id === user.id)
-      fail("Свою работу должен проверить другой администратор.", 403);
+      fail("Попросите другого администратора проверить результат Вашего участия.", 403);
     const sampled = new Date(String(b.sampled_at));
     if (
       !Number.isFinite(sampled.getTime()) ||
@@ -524,6 +524,15 @@ async function api(request: Request, env: Env): Promise<Response> {
     );
   }
   admin(user, true);
+  if (method === "POST" && path === "/api/admin/reach-bonus") {
+    if (adminTrack !== "parent") fail("Бонус доступен только для родительских миссий.",403);
+    const submission = await first(env,"SELECT * FROM submissions WHERE id=? AND track='parent'",String(b.id));
+    if (!submission) fail("Участие в миссии не найдено.",404);
+    if (!user.owner && submission!.user_id === user.id) fail("Попросите другого администратора подвести итоги Вашего участия.",403);
+    return json(await operation(env,request,user,"reach_bonus",submission!.user_id,submission!.id,{
+      amount:integer(b.amount,"Бонус за охваты",0,1000000),evidence:textField(b.evidence,"Итоги проверки охватов",2000,5),
+    }));
+  }
   if (method === "POST" && path === "/api/admin/track") {
     const target = textField(b.user_id,"Участник",40), track = trackValue(b.track);
     const current = await first(env,"SELECT track FROM users WHERE id=?",target);
@@ -545,7 +554,7 @@ async function api(request: Request, env: Env): Promise<Response> {
     await env.DB.batch([
       statement(
         env,
-        `INSERT INTO missions(id,title,description,difficulty,base,bonus1,bonus2,bonus3,active,position,track,proof_type,platforms) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,description=excluded.description,difficulty=excluded.difficulty,base=excluded.base,bonus1=excluded.bonus1,bonus2=excluded.bonus2,bonus3=excluded.bonus3,active=excluded.active,position=excluded.position,proof_type=excluded.proof_type,platforms=excluded.platforms,version=missions.version+1`,
+        `INSERT INTO missions(id,title,description,difficulty,base,bonus1,bonus2,bonus3,active,position,track,proof_type,platforms,reach_enabled,reach_terms) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,description=excluded.description,difficulty=excluded.difficulty,base=excluded.base,bonus1=excluded.bonus1,bonus2=excluded.bonus2,bonus3=excluded.bonus3,active=excluded.active,position=excluded.position,proof_type=excluded.proof_type,platforms=excluded.platforms,reach_enabled=excluded.reach_enabled,reach_terms=excluded.reach_terms,version=missions.version+1`,
         id,
         textField(b.title, "Название", 150),
         textField(b.description, "Описание", 12000),
@@ -557,6 +566,8 @@ async function api(request: Request, env: Env): Promise<Response> {
         b.active ? 1 : 0,
         integer(b.position, "Порядок", 0, 1000),
         adminTrack,proof,JSON.stringify(platforms),
+        adminTrack === "parent" && b.reach_enabled ? 1 : 0,
+        adminTrack === "parent" && b.reach_enabled ? textField(b.reach_terms,"Условия бонуса за охваты",4000,5) : "",
       ),
       statement(
         env,
@@ -862,14 +873,16 @@ export default {
         return json({ error: error.message }, error.status);
       const message = error instanceof Error ? error.message : "";
       const known: [string, string][] = [
+        ["REACH_NOT_DUE_OR_SETTLED", "Бонус за охваты можно добавить один раз после принятия решения и через 14 дней после его отправки."],
+        ["REACH_INVALID", "Проверьте количество баллов и опишите итоги проверки охватов."],
         ["ACCESS_CHANGED", "Доступ уже изменён. Обновите список и повторите действие."],
         ["OWNER_ACCESS_PROTECTED", "Доступ владельца защищён."],
         ["ACCESS_INVALID", "Недопустимый уровень доступа."],
-        ["TRACK_CHANGED", "Трек изменился. Обновите приложение и повторите действие."],
+        ["TRACK_CHANGED", "Ваш профиль участника обновился. Пожалуйста, откройте приложение заново."],
         ["TRACK_IMMUTABLE", "Нельзя переносить миссию или подарок между треками. Создайте отдельную карточку."],
-        ["MISSION_ALREADY_SUBMITTED", "Эта миссия уже на проверке или выполнена. После отказа можно отправить исправление."],
-        ["parent_mission_once", "Миссия уже на проверке или принята."],
-        ["submissions.user_id, submissions.mission_id", "Миссия уже на проверке или принята."],
+        ["MISSION_ALREADY_SUBMITTED", "Вы уже отправляли решение на эту миссию. Поучаствуйте в других активностях!"],
+        ["parent_mission_once", "Вы уже отправляли решение на эту миссию. Поучаствуйте в других активностях!"],
+        ["submissions.user_id, submissions.mission_id", "Вы уже отправляли решение на эту миссию. Поучаствуйте в других активностях!"],
         ["ATTACHMENT_INVALID", "Скриншот недоступен или принадлежит другому участнику."],
         ["ATTACHMENT_REQUIRED", "Для этого задания нужен скриншот."],
         ["ORDER_CLOSED", "Обмен уже закрыт. Обновите список."],
@@ -882,7 +895,7 @@ export default {
         ["ALREADY_REVIEWED", "Заявка уже проверена. Обновите список."],
         [
           "VIEWS_NOT_DUE_OR_SETTLED",
-          "Расчёт доступен для принятого ролика через 14 дней после сдачи, один раз.",
+          "Баллы за этот ролик можно добавить один раз после его принятия и через 14 дней после отправки.",
         ],
         ["VIEWS_EVIDENCE_WINDOW", "Снимок просмотров должен относиться к первым 14 дням после публикации."],
         ["PRICE_CHANGED", "Цена подарка изменилась. Обновите каталог и подтвердите новую цену."],

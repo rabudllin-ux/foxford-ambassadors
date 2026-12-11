@@ -40,15 +40,15 @@ export async function api(
   });
   let result: any;
   try { result = await response.json(); }
-  catch { throw new ApiError("Сервер не ответил корректно. Повторите попытку.", response.ok ? 502 : response.status); }
+  catch { throw new ApiError("Не удалось получить ответ. Пожалуйста, попробуйте ещё раз.", response.ok ? 502 : response.status); }
   if (!response.ok)
     throw new ApiError(
-      result.error || "Не удалось выполнить запрос.",
+      result.error || "Не получилось сохранить изменения. Пожалуйста, попробуйте ещё раз.",
       response.status,
     );
   return result;
   } catch (error) {
-    if (controller.signal.aborted) throw new ApiError("Сервер не ответил вовремя. Повторите попытку.", 408);
+    if (controller.signal.aborted) throw new ApiError("Ответ немного задержался. Пожалуйста, попробуйте ещё раз.", 408);
     throw error;
   } finally {
     clearTimeout(timer);

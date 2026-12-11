@@ -40,6 +40,10 @@
     {
       "name": "0010_admin_access.sql",
       "sha256": "0594d14c16966193b6e1ad7ac5ba3da785bd3b32f058bb3d727472dc73b4fa41"
+    },
+    {
+      "name": "0011_parent_reach_and_copy.sql",
+      "sha256": "c9aec7fcaa7bc6a0fc76aef829e2d0ae8c5d78cc60e935c2a42f559991699f93"
     }
   ],
   "seed_mission_start_reference": "2026-11-27T00:00:00.000Z",
@@ -330,6 +334,22 @@
           "notnull": 1,
           "dflt_value": "'[]'",
           "pk": 0
+        },
+        {
+          "cid": 15,
+          "name": "reach_enabled",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "cid": 16,
+          "name": "reach_terms",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "''",
+          "pk": 0
         }
       ],
       "seed_rows": 5
@@ -575,6 +595,30 @@
           "type": "TEXT",
           "notnull": 0,
           "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 30,
+          "name": "reach_enabled",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": "0",
+          "pk": 0
+        },
+        {
+          "cid": 31,
+          "name": "reach_terms",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "cid": 32,
+          "name": "reach_settled",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": "0",
           "pk": 0
         }
       ],
@@ -1187,9 +1231,6 @@
     "start_new_mission",
     "start_draft_mission",
     "check_legacy_video",
-    "award_approve",
-    "award_reject",
-    "award_views",
     "confirm_exchange_price",
     "update_order_atomically",
     "update_settings_atomically",
@@ -1200,17 +1241,22 @@
     "immutable_mission_track",
     "immutable_product_track",
     "operation_track_guard",
-    "switch_user_track",
-    "parent_approve",
-    "parent_reject",
-    "parent_redeem",
     "parent_cancel_order",
-    "parent_order_update",
     "parent_adjust",
     "parent_spin",
     "parent_settings_update",
     "reset_points",
     "cancel_reset_atomically",
-    "change_admin_access"
+    "change_admin_access",
+    "snapshot_parent_reach",
+    "parent_reach_bonus",
+    "parent_approve",
+    "parent_reject",
+    "parent_redeem",
+    "parent_order_update",
+    "switch_user_track",
+    "award_approve",
+    "award_reject",
+    "award_views"
   ]
 }

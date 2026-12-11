@@ -61,7 +61,7 @@ const tabs = [
 const status: Row = {
   pending: "На проверке",
   approved: "Принято",
-  rejected: "Отклонено",
+  rejected: "Нужно уточнить",
   processing: "Готовим подарок",
   delivered: "Выдано",
   cancelled: "Отменено",
@@ -427,9 +427,9 @@ function App() {
     );
   if (user && !user.track_chosen) return <div className="onboarding panel">
     <img src="/brand/foxford-logo.svg" width="150" alt="Фоксфорд" />
-    <h1>Добро пожаловать в клуб!</h1><p>Кто будет выполнять задания? У треков отдельные миссии, баллы и подарки. Позже изменить выбор сможет администратор.</p>
+    <h1>Добро пожаловать в клуб!</h1><p>Давайте познакомимся! Для родителей и учеников мы подготовили свои миссии и подарки. Выберите подходящий вариант. Если понадобится помощь с выбором, напишите администратору.</p>
     {error && <div className="alert" role="alert">{error}</div>}
-    <div className="track-options">{[["student","Я ученик","Снимай ролики, выполняй миссии и получай подарки"],["parent","Я родитель","Выполняйте задания и получайте баллы в родительском маркете"]].map(([track,title,text])=><button key={track} disabled={busy} onClick={()=>action(()=>api("/track",{track}),"Трек выбран")}><strong>{title}</strong><span>{text}</span></button>)}</div>
+    <div className="track-options">{[["student","Я ученик","Делись историями об учёбе, участвуй в миссиях и выбирай подарки"],["parent","Я родитель","Делитесь опытом, участвуйте в миссиях и выбирайте подарки"]].map(([track,title,text])=><button key={track} disabled={busy} onClick={()=>action(()=>api("/track",{track}),"Добро пожаловать в клуб!")}><strong>{title}</strong><span>{text}</span></button>)}</div>
   </div>;
   const config = pub.settings,
     missions = pub.missions as Row[],
@@ -511,7 +511,7 @@ function App() {
             <div className="notice warning">
               <CalendarClock size={20} />
               <span>
-                Общий баланс баллов обнулится <b>{date(reset.due_at)} МСК</b>.
+                Баллы в копилке обнулится <b>{date(reset.due_at)} МСК</b>.
                 Статус и прогресс сохранятся.
               </span>
             </div>
@@ -521,12 +521,12 @@ function App() {
               <section className="club-cover">
                 <div className="hero">
                 <h1>
-                  {parent ? "Выполняйте задания." : "Снимай видео об учёбе."}
+                  {parent ? "Делитесь опытом." : "Снимай видео об учёбе."}
                   <br />
                   {parent ? "Получайте подарки." : "Получай подарки."}
                 </h1>
                 <p>
-                  {parent ? "Выберите миссию и отправьте подтверждение. После принятия задания баллы сразу появятся в кабинете." : "Выбери миссию, опубликуй ролик на подходящей платформе и пришли ссылку. За принятые видео ты получишь баллы на подарки."}
+                  {parent ? "Выбирайте интересные миссии и делитесь результатом. Баллы за участие помогут приблизиться к подаркам." : "Расскажи об учёбе по-своему: выбери миссию, сними ролик и поделись ссылкой. Баллы за участие можно обменять на подарки."}
                 </p>
                 <div className="hero-actions">
                   <button
@@ -549,7 +549,7 @@ function App() {
                     className="secondary"
                     onClick={() => setModal({ type: "rules" })}
                   >
-                    Как начисляются баллы
+                    Как пополняется копилка
                   </button>
                 </div>
                 </div>
@@ -569,7 +569,7 @@ function App() {
               <section className="catalog-heading" id="mission-catalog">
                 <h2>{parent ? "Выберите задание" : "Что хочешь снять?"}</h2>
                 <p>
-                  {parent ? "Выполняйте любые доступные миссии — дневного и недельного лимита нет." : `До ${config.weekly_limit} роликов в неделю на все миссии вместе. Неделя — с понедельника по воскресенье, по Москве.`}
+                  {parent ? "Выбирайте любые интересные миссии — участвовать можно в удобном для Вас темпе." : `До ${config.weekly_limit} роликов в неделю на все миссии вместе. Неделя — с понедельника по воскресенье, по Москве.`}
                 </p>
                 <div
                   className="mission-filters"
@@ -592,8 +592,8 @@ function App() {
                   ))}
                 </div>
               </section>
-              {parent && <div className="notice">Выполняйте задания без недельного лимита. Каждую миссию можно пройти один раз. После отказа разрешено исправление.</div>}
-              {!missions.length && <Empty icon={Target} title="Миссии скоро появятся">Администратор добавит задания этого трека.</Empty>}
+              {parent && <div className="notice">В каждой миссии можно поучаствовать один раз. Если мы попросим что-то уточнить, Вы сможете дополнить решение и отправить его снова.</div>}
+              {!missions.length && <Empty icon={Target} title="Миссии скоро появятся">Мы готовим новые идеи для участия. Скоро они появятся здесь!</Empty>}
               <div className="mission-grid">
                 {missions
                   .filter(
@@ -618,7 +618,7 @@ function App() {
                         <p>{missionTeaser(mission)}</p>
                         <div className="mission-reward">
                           <strong>{mission.base} баллов</strong>
-                          <span>{parent ? "за принятое задание" : "за принятый ролик"}</span>
+                          <span>{parent ? "за участие в миссии" : "за принятый ролик"}</span>
                           {!parent && <small>
                             Ещё до{" "}
                             {Math.max(
@@ -638,6 +638,7 @@ function App() {
                           >
                             Подробнее
                           </button>
+                          {parent && personal?.completed_missions?.some((m:Row)=>m.mission_id===mission.id) && <p className="small muted">Вы уже отправляли решение на эту миссию. Поучаствуйте в других активностях!</p>}
                           <button disabled={parent && personal?.completed_missions?.some((m: Row)=>m.mission_id === mission.id)}
                             onClick={() => {
                               if (requireUser())
@@ -645,7 +646,7 @@ function App() {
                             }}
                           >
                             <Plus size={17} />
-                            {parent ? (personal?.completed_missions?.some((m: Row)=>m.mission_id===mission.id) ? "Уже отправлено" : "Выполнить задание") : "Отправить ролик"}
+                            {parent ? (personal?.completed_missions?.some((m: Row)=>m.mission_id===mission.id) ? "Уже отправлено" : "Поучаствовать") : "Отправить ролик"}
                           </button>
                         </div>
                       </article>
@@ -676,12 +677,12 @@ function App() {
                 eyebrow="ЛИЧНАЯ ТЕРРИТОРИЯ"
                 title={
                   user
-                    ? `Привет, ${user.name.split(" ")[0]}!`
-                    : "Твой личный кабинет"
+                    ? `${parent ? "Здравствуйте" : "Привет"}, ${user.name.split(" ")[0]}!`
+                    : "Личный кабинет"
                 }
-                text={parent ? "Твои задания, баллы и подарки родительского трека." : "Здесь — твои баллы, статус проверки роликов и оформленные подарки."}
+                text={user ? (parent ? "Родитель" : "Ученик") : "Баллы, миссии и подарки — всё под рукой."}
               />
-              {user && <div className="track-badge">Трек: <b>{parent ? "Родитель" : "Ученик"}</b><small>Для смены трека обратись к администратору</small></div>}
+
               {user && ["admin", "moderator"].includes(user.role) && (
                 <button
                   className="secondary owner-access"
@@ -697,7 +698,7 @@ function App() {
                 <>
                   <div className="profile-grid">
                     <section className="balance-card">
-                      <span>Твой баланс</span>
+                      <span>{parent ? "Ваши баллы" : "Твои баллы"}</span>
                       <h2>
                         {format(user.points)} <small>баллов</small>
                       </h2>
@@ -723,12 +724,12 @@ function App() {
                     </section>
                     <section className="panel profile-videos">
                       <h3>
-                        {parent ? "Твои задания" : "Твои видео"} <Film size={19} />
+                        {parent ? "Ваши задания" : "Твои видео"} <Film size={19} />
                       </h3>
                       <div className="video-counts">
                         {[
                           ["approved", "Принято"],
-                          ["rejected", "Отклонено"],
+                          ["rejected", "Нужно уточнить"],
                           ["pending", "На проверке"],
                         ].map(([s, l]) => (
                           <div key={s}>
@@ -767,6 +768,7 @@ function App() {
                               {s.comment && <small>{s.comment}</small>}
                               {s.attachment_id && <Attachment id={s.attachment_id} />}
                               {s.reason && <small>{s.reason}</small>}
+                              {parent && !!s.reach_enabled && <small>{s.reach_settled ? `Бонус за охваты: ${s.views_bonus} баллов` : `Итоги по охватам — с ${date(s.payout_due_at)} МСК`}</small>}
                               {!parent && s.status === "approved" && (
                                 <small>
                                   {s.views === null
@@ -797,8 +799,8 @@ function App() {
                         ))}
                       </div>
                     ) : (
-                      <Empty title={parent ? "Здесь появятся твои задания" : "Здесь появятся твои ролики"}>
-                        {parent ? "Выбери миссию и отправь первое подтверждение выполнения." : "Выбери миссию и отправь первую ссылку на проверку."}
+                      <Empty title={parent ? "Здесь появятся Ваши миссии" : "Здесь появятся твои ролики"}>
+                        {parent ? "Выберите интересную миссию и поделитесь результатом — мы подскажем, что приложить." : "Выбери миссию и отправь первую ссылку на проверку."}
                       </Empty>
                     )}
                   </section>
@@ -825,7 +827,7 @@ function App() {
                       ))
                     ) : (
                       <Empty icon={Gift} title="Первый подарок ещё впереди">
-                        {parent ? "Выполняй задания и выбирай подарки в родительском маркете." : "Копи баллы за ролики и заглядывай в маркет."}
+                        {parent ? "Участвуйте в миссиях и выбирайте подарки за накопленные баллы." : "Копи баллы за ролики и заглядывай в маркет."}
                       </Empty>
                     )}
                   </section>
@@ -835,7 +837,7 @@ function App() {
                       personal.ledger.map((l: Row) => (
                         <div className="record compact" key={l.id}>
                           <div className="record-content">
-                            <b>{l.label}</b>
+                            <b>{l.label.replace(/^Задание принято: /,"Участие в миссии: ").replace(/^Ролик принят$/,"Участие с роликом").replace(/^За выполненное задание$/,"За участие в миссии")}</b>
                             <small>{date(l.created_at)} МСК</small>
                           </div>
                           <strong className={l.amount > 0 ? "positive" : ""}>
@@ -851,7 +853,7 @@ function App() {
                       ))
                     ) : (
                       <p className="muted">
-                        {parent ? "Баллы появятся после принятия задания администратором." : "Начисления появятся после проверки первого ролика."}
+                        {parent ? "Здесь будет история Ваших баллов: за участие в миссиях, бонусы и подарки." : "Здесь будет видно, как пополняется твоя копилка и на какие подарки ты обменял баллы."}
                       </p>
                     )}
                   </section>
@@ -864,12 +866,12 @@ function App() {
           {tab === "market" && (
             <>
               <PageTitle
-                eyebrow="ТВОЙ КОНТЕНТ ПРИНОСИТ БОЛЬШЕ"
+                eyebrow="ПОДАРКИ ЗА УЧАСТИЕ"
                 title="Маркет подарков"
               />
               <div className="market-balance">
                 <Sparkles size={22} />
-                <span>Твой баланс</span>
+                <span>{parent ? "Ваши баллы" : "Твои баллы"}</span>
                 <strong>{user ? format(user.points) : "—"}</strong>
                 <span>баллов</span>
                 {!user && (
@@ -878,7 +880,7 @@ function App() {
                   </button>
                 )}
               </div>
-              {!products.length && <Empty icon={Gift} title="Подарки скоро появятся">Администратор добавит подарки для этого трека.</Empty>}
+              {!products.length && <Empty icon={Gift} title="Подарки скоро появятся">Мы готовим подарки для участников. Загляните сюда чуть позже!</Empty>}
               <div className="product-grid market-catalog">
                 {products.map((p) => (
                     <Product
@@ -966,9 +968,9 @@ function App() {
           )}
           <div hidden={tab !== "wheel"}>
               <PageTitle
-                eyebrow="ПРИГЛАШАЙ. СОЗДАВАЙ. ПРОБУЙ."
+                eyebrow="ЕЩЁ НЕМНОГО УДАЧИ"
                 title="Колесо баллов"
-                text="Крути колесо за баллы, заработанные на видео. Выигрыш пополнит тот же баланс."
+                text={parent ? "Испытайте удачу! Для вращения подойдут баллы за участие в миссиях. Выигрыш пополнит Вашу копилку." : "Испытай удачу! Вращай колесо за баллы из своей копилки. Выигрыш вернётся на тот же баланс."}
               />
               <div className="wheel-layout">
                 <section className="panel wheel-panel">
@@ -989,8 +991,8 @@ function App() {
                   />
                   <div className={`wheel-result${win !== null && win > 0 ? " win" : " muted"}`} role="status" aria-live="polite" aria-atomic="true">
                     {win !== null
-                      ? win > 0 ? `Твои +${win} баллов! Уже на балансе` : "В этот раз без баллов"
-                      : spinning ? "Сейчас узнаем твой результат…" : "Нажми на кнопку — лови свой шанс"}
+                      ? win > 0 ? `+${win} баллов в ${parent ? "Вашу" : "твою"} копилку!` : "В этот раз без баллов"
+                      : spinning ? "Ещё немного — и узнаем результат…" : (parent ? "Нажмите на кнопку — пусть Вам повезёт!" : "Нажми на кнопку — пусть тебе повезёт!")}
                   </div>
                   <button
                     className="wide"
@@ -1030,9 +1032,9 @@ function App() {
                 </section>
                 <div>
                   <section className="panel">
-                    <h3>Чем оплатить вращение</h3>
+                    <h3>Баллы и бесплатные попытки</h3>
                     <div className="record compact">
-                      <span>Общий баланс баллов</span>
+                      <span>Баллы в копилке</span>
                       <strong>{user ? format(user.points) : "—"}</strong>
                     </div>
                     <div className="record compact">
@@ -1050,9 +1052,9 @@ function App() {
                     </IconBox>
                     <h3>Как получить баллы</h3>
                     <p>
-                      {config.referral_enabled
+                      {!parent && config.referral_enabled
                         ? `Пригласи друга. Когда завершится итоговая проверка его первого принятого ролика, получишь ${config.referral_bonus} баллов на общий баланс.`
-                        : "Награды за приглашения пока отключены. Администратор сообщит об их запуске."}
+                        : "Скоро здесь появятся новые способы пополнить копилку."}
                     </p>
                     <button
                       className="secondary wide"
@@ -1071,7 +1073,7 @@ function App() {
                       <Copy size={17} />
                       Скопировать приглашение
                     </button>
-                    {config.free_spins_per_video > 0 && (
+                    {!parent && config.free_spins_per_video > 0 && (
                       <p className="small">
                         За каждый принятый ролик — {config.free_spins_per_video}{" "}
                           бесплатных вращений после итоговой проверки.
@@ -1163,8 +1165,8 @@ function App() {
                   : modal.type === "rules"
                     ? "Как всё устроено"
                     : modal.type === "share"
-                      ? "Твоё приглашение"
-                      : "Твой клуб — в Telegram"
+                      ? (parent ? "Ваше приглашение" : "Твоё приглашение")
+                      : "Клуб ждёт в Telegram"
           }
           close={() => setModal(null)}
         >
@@ -1192,15 +1194,16 @@ function App() {
               </Badge>
               <RichText text={modal.mission.description} />
               <RewardTable mission={modal.mission} />
+              {parent && personal?.completed_missions?.some((m:Row)=>m.mission_id===modal.mission.id) && <p className="notice">Вы уже отправляли решение на эту миссию. Поучаствуйте в других активностях!</p>}
               <button
-                className="wide"
+                className="wide" disabled={parent && personal?.completed_missions?.some((m:Row)=>m.mission_id===modal.mission.id)}
                 onClick={() => {
                   if (requireUser())
                     setModal({ type: "submit", mission: modal.mission, key: requestKey() });
                 }}
               >
                 <Plus size={18} />
-                {parent ? "Выполнить задание" : "Отправить ролик"}
+                {parent ? "Поучаствовать" : "Отправить ролик"}
               </button>
             </>
           )}
@@ -1224,7 +1227,7 @@ function App() {
                 <p>
                   После оформления спишется{" "}
                   <b>{format(modal.product.price)} баллов</b>, а подарок будет
-                  зарезервирован за тобой.
+                  зарезервирован {parent ? "за Вами" : "за тобой"}.
                 </p>
               </div>
               <button
@@ -1241,7 +1244,7 @@ function App() {
               </button>
             </>
           )}
-          {modal.type === "rules" && parent && <div className="rich-text"><p>Выбери миссию, выполни условия и отправь подтверждение: факт, ссылку или скриншот — как указано в задании.</p><p>Заданий в день и неделю может быть сколько угодно. Одну миссию можно выполнить один раз. Если работу отклонили, исправь её и отправь снова.</p><p>Баллы начисляются сразу после принятия администратором и тратятся только в родительском маркете. Топ-амбассадорства в этом треке нет.</p></div>}
+          {modal.type === "rules" && parent && <div className="rich-text"><p>Выберите интересную миссию и поделитесь результатом. В её описании подскажем, что приложить: комментарий, ссылку или скриншот.</p><p>Участвуйте в удобном для Вас темпе, без ограничений по дням и неделям. Каждую миссию можно пройти один раз. Если попросим что-то уточнить, Вы сможете дополнить решение и отправить его снова.</p><p>Баллы за участие появятся после проверки. В некоторых миссиях есть дополнительный бонус за охваты — его добавит администратор через 14 дней после отправки решения. Все условия указаны в миссии.</p><p>Накопленные баллы можно обменять на подарки в маркете.</p></div>}
           {modal.type === "rules" && !parent && (
             <>
               <div className="steps">
@@ -1260,7 +1263,7 @@ function App() {
                   ],
                   [
                     "Забирай баллы",
-                    "После итоговой проверки начислим награду за ролик и один бонус за просмотры. Проверка — не раньше 14 дней со сдачи, просмотры — за первые 14 дней с публикации.",
+                    "Баллы за участие и бонус за просмотры появятся вместе после итоговой проверки — не раньше чем через 14 дней после отправки ролика. Для бонуса учитываем просмотры за первые 14 дней после публикации.",
                   ],
                 ].map(([title, text], i) => (
                   <div key={title}>
@@ -1473,12 +1476,12 @@ function Product({
   );
 }
 function RewardTable({ mission: m }: { mission: Row }) {
-  if (m.track === "parent") return <p className="notice">{m.base} баллов сразу после принятия задания администратором.</p>;
+  if (m.track === "parent") return <div className="notice"><p>За участие — {m.base} баллов в Вашу копилку после проверки.</p>{!!m.reach_enabled && <><p>Дополнительный бонус за охваты — после проверки, через 14 дней с момента отправки решения.</p><p>{m.reach_terms}</p></>}</div>;
   return (
     <div className="reward-table">
       <h3>Сколько баллов получишь</h3>
       {[
-        ["За принятый ролик", m.base],
+        ["За участие с роликом", m.base],
         ["500–1 999 просмотров", "+" + m.bonus1],
         ["2 000–4 999 просмотров", "+" + m.bonus2],
         ["5 000+ просмотров", "+" + m.bonus3],
@@ -1509,12 +1512,12 @@ function Submit({
   const [comment,setComment] = useState("");
   const [file,setFile] = useState<File | null>(null);
   if (mission.track === "parent") return <form onSubmit={e=>{e.preventDefault();submit({mission_id:mission.id,url,comment,confirmed,file});}}>
-    <p className="form-mission">{mission.title}</p><p>{mission.base} баллов после принятия. Видеоролик нужен только если это прямо указано в условиях.</p>
+    <p className="form-mission">{mission.title}</p>{!!mission.reach_enabled && <p>В этой миссии есть бонус за охваты. Условия: {mission.reach_terms}. Итоги подведём через 14 дней после отправки решения.</p>}<p>За участие — {mission.base} баллов после проверки. Видео понадобится, только если оно указано в условиях миссии.</p>
     {mission.proof_type === "link" && <Field label="Ссылка на выполненное задание"><input type="url" required value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://…" /></Field>}
-    <Field label="Что выполнено"><textarea maxLength={2000} rows={4} value={comment} onChange={e=>setComment(e.target.value)} placeholder="Коротко опишите результат — это поможет проверке" /></Field>
+    <Field label="Ваш результат"><textarea maxLength={2000} rows={4} value={comment} onChange={e=>setComment(e.target.value)} placeholder="Поделитесь результатом — нам будет приятно узнать подробности" /></Field>
     <Field label={mission.proof_type === "screenshot" ? "Скриншот — обязательно" : "Скриншот — по желанию"} hint="PNG, JPEG или WebP, исходный файл до 8 МБ. Большие изображения сожмём перед отправкой."><input type="file" accept="image/png,image/jpeg,image/webp" required={mission.proof_type === "screenshot"} onChange={e=>setFile(e.target.files?.[0] || null)} /></Field>
-    <Toggle label="Задание выполнено, подтверждение соответствует условиям" checked={confirmed} onChange={setConfirmed} />
-    <p className="small muted">При отказе можно исправить работу и отправить повторно. Принятое задание повторно не оплачивается.</p>
+    <Toggle label="Мой результат соответствует условиям миссии" checked={confirmed} onChange={setConfirmed} />
+    <p className="small muted">Если понадобится что-то уточнить, Вы сможете дополнить решение и отправить его снова. За одну миссию баллы можно получить один раз.</p>
     <button className="wide" disabled={busy || !confirmed}>{busy ? "Отправляем…" : "Отправить на проверку"}</button>
   </form>;
   return (
@@ -1565,7 +1568,7 @@ function Submit({
       />
       <p className="small muted">
         После отправки ролик появится в кабинете со статусом «На проверке».
-        Всю награду начислим после итоговой проверки, не раньше 14 дней со сдачи. При отказе укажем причину.
+        Баллы за участие и бонус за просмотры появятся вместе после итоговой проверки — не раньше чем через 14 дней после отправки. Если что-то не подойдёт, расскажем почему.
       </p>
       <button className="wide" disabled={busy || !confirmed}>
         {busy ? "Отправляем…" : "Отправить на проверку"}
@@ -1614,7 +1617,7 @@ function StartGuide({
         <li>
           <b>Получи баллы</b>
           <p>
-            Не раньше чем через 14 дней со сдачи начислим всю награду за
+            Через 14 дней после отправки подведём итоги и добавим баллы за
             принятый ролик. Просмотры считаем за первые 14 дней с публикации.
           </p>
         </li>

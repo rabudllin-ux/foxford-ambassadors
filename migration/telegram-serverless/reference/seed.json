@@ -23,7 +23,9 @@
       "started_at": "2026-11-27T00:00:00.000Z",
       "track": "student",
       "proof_type": "link",
-      "platforms": "[]"
+      "platforms": "[]",
+      "reach_enabled": 0,
+      "reach_terms": ""
     },
     {
       "id": "edit",
@@ -40,7 +42,9 @@
       "started_at": "2026-11-27T00:00:00.000Z",
       "track": "student",
       "proof_type": "link",
-      "platforms": "[]"
+      "platforms": "[]",
+      "reach_enabled": 0,
+      "reach_terms": ""
     },
     {
       "id": "lifehack",
@@ -57,7 +61,9 @@
       "started_at": "2026-11-27T00:00:00.000Z",
       "track": "student",
       "proof_type": "link",
-      "platforms": "[]"
+      "platforms": "[]",
+      "reach_enabled": 0,
+      "reach_terms": ""
     },
     {
       "id": "teacher-tiktok",
@@ -74,7 +80,9 @@
       "started_at": "2026-11-27T00:00:00.000Z",
       "track": "student",
       "proof_type": "link",
-      "platforms": "[]"
+      "platforms": "[]",
+      "reach_enabled": 0,
+      "reach_terms": ""
     },
     {
       "id": "teacher-telegram",
@@ -91,7 +99,9 @@
       "started_at": "2026-11-27T00:00:00.000Z",
       "track": "student",
       "proof_type": "link",
-      "platforms": "[]"
+      "platforms": "[]",
+      "reach_enabled": 0,
+      "reach_terms": ""
     }
   ],
   "submissions": [],
