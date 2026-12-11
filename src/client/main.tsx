@@ -39,6 +39,7 @@ import {
 import { api, tg, format, date, ApiError, requestKey } from "./api";
 import "./style.css";
 import "./catalog.css";
+import { Modal } from "./Modal";
 import { Admin } from "./Admin";
 import { Wheel, type WheelPrize } from "./Wheel";
 import type { WheelMotion } from "./wheel-motion";
@@ -164,72 +165,6 @@ function Toggle({
     </label>
   );
 }
-function Modal({
-  title,
-  close,
-  children,
-}: {
-  title: string;
-  close: () => void;
-  children: React.ReactNode;
-}) {
-  const dialogRef = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const previousFocus = document.activeElement as HTMLElement | null;
-    dialogRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
-      if (e.key === "Tab") {
-        const controls = Array.from(
-          dialogRef.current?.querySelectorAll<HTMLElement>(
-            'button:not(:disabled),a[href],input:not(:disabled),textarea:not(:disabled),select:not(:disabled),[tabindex="0"]',
-          ) || [],
-        ).filter((node) => node.getClientRects().length);
-        const first = controls[0],
-          last = controls[controls.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last?.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first?.focus();
-        }
-      }
-    };
-    document.addEventListener("keydown", handler);
-    const old = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", handler);
-      document.body.style.overflow = old;
-      if (previousFocus?.isConnected) previousFocus.focus();
-    };
-  }, []);
-  return (
-    <div
-      className="modal-backdrop"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) close();
-      }}
-    >
-      <section
-        ref={dialogRef}
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-      >
-        <header>
-          <h2>{title}</h2>
-          <button className="icon-button" aria-label="Закрыть" onClick={close}>
-            <X />
-          </button>
-        </header>
-        {children}
-      </section>
-    </div>
-  );
-}
 function RichText({ text }: { text: string }) {
   return (
     <div className="rich-text">
@@ -296,7 +231,6 @@ function App() {
   useEffect(() => { if (parent && ["top","wheel"].includes(tab)) navigate("profile"); }, [parent,tab]);
   async function refresh() {
     const publicResult = await api("/public");
-    setPub(publicResult);
     if (tg()?.initData) {
       try {
         setPersonal(await api("/me"));
@@ -305,6 +239,7 @@ function App() {
         setAuthError((e as Error).message);
       }
     }
+    setPub(publicResult);
   }
   useEffect(() => {
     tg()?.ready();
@@ -319,18 +254,6 @@ function App() {
       return () => clearTimeout(timer);
     }
   }, [toast]);
-  useEffect(() => {
-    const back = tg()?.BackButton;
-    if (modal) {
-      back?.show();
-      const close = () => setModal(null);
-      back?.onClick(close);
-      return () => {
-        back?.offClick(close);
-        back?.hide();
-      };
-    }
-  }, [modal]);
   function navigate(next: string) {
     setTab(next);
     history.replaceState({}, "", next === "admin" ? "/admin" : "/app/" + next);
@@ -434,6 +357,15 @@ function App() {
   const config = pub.settings,
     missions = pub.missions as Row[],
     products = pub.products as Row[];
+  const participation = new Map<string, Participation>(
+    (personal?.mission_participation || []).map((entry: Participation & { mission_id: string }) => [entry.mission_id, entry]),
+  );
+  const currentParticipation = participation.get(modal?.mission?.id);
+  const closedForParent = parent && !!(currentParticipation?.approved || currentParticipation?.pending);
+  const reviewNote = parent && currentParticipation?.rejected && !closedForParent
+    ? personal?.submissions.find((s: Row) => s.mission_id === modal?.mission?.id && s.status === "rejected")?.reason
+    : "";
+  const visibleMissions = missions.filter(m => missionFilter === "all" || m.difficulty === missionFilter);
   const activeTab = tabs.find((t) => t.id === tab);
   const reset = personal?.reset;
   return (
@@ -511,7 +443,7 @@ function App() {
             <div className="notice warning">
               <CalendarClock size={20} />
               <span>
-                Баллы в копилке обнулится <b>{date(reset.due_at)} МСК</b>.
+                Баллы в копилке обнулятся <b>{date(reset.due_at)} МСК</b>.
                 Статус и прогресс сохранятся.
               </span>
             </div>
@@ -594,14 +526,14 @@ function App() {
               </section>
               {parent && <div className="notice">В каждой миссии можно поучаствовать один раз. Если мы попросим что-то уточнить, Вы сможете дополнить решение и отправить его снова.</div>}
               {!missions.length && <Empty icon={Target} title="Миссии скоро появятся">Мы готовим новые идеи для участия. Скоро они появятся здесь!</Empty>}
+              {!!missions.length && !visibleMissions.length && (
+                <div className="empty"><p>Миссий такой сложности пока нет.</p><button className="secondary" onClick={() => setMissionFilter("all")}>Все миссии</button></div>
+              )}
               <div className="mission-grid">
-                {missions
-                  .filter(
-                    (m) =>
-                      missionFilter === "all" || m.difficulty === missionFilter,
-                  )
-                  .map((mission) => {
-                    const i = missions.findIndex((m) => m.id === mission.id);
+                {visibleMissions.map((mission) => {
+                    const i = missions.indexOf(mission);
+                    const progress = participation.get(mission.id);
+                    const blocked = parent && !!(progress?.approved || progress?.pending);
                     return (
                       <article
                         className={"mission-card tone-" + (i % 5)}
@@ -631,23 +563,9 @@ function App() {
                           </small>}
                         </div>
                         <div className="card-actions">
-                          <button
-                            className="secondary"
-                            onClick={() =>
-                              setModal({ type: "details", mission })
-                            }
-                          >
-                            Подробнее
-                          </button>
-                          {parent && personal?.completed_missions?.some((m:Row)=>m.mission_id===mission.id) && <p className="small muted">Вы уже отправляли решение на эту миссию. Поучаствуйте в других активностях!</p>}
-                          <button disabled={parent && personal?.completed_missions?.some((m: Row)=>m.mission_id === mission.id)}
-                            onClick={() => {
-                              if (requireUser())
-                                setModal({ type: "submit", mission, key: requestKey() });
-                            }}
-                          >
-                            <Plus size={17} />
-                            {parent ? (personal?.completed_missions?.some((m: Row)=>m.mission_id===mission.id) ? "Уже отправлено" : "Поучаствовать") : "Отправить ролик"}
+                          <MissionStatus progress={progress} parent={parent} />
+                          <button className="secondary" onClick={() => setModal({ type: "details", mission })}>
+                            {blocked ? "Моё участие" : parent && progress?.rejected ? "Уточнить решение" : "Участвовать"}
                           </button>
                         </div>
                       </article>
@@ -768,8 +686,9 @@ function App() {
                               {s.url && <a href={s.url} target="_blank" rel="noreferrer">Открыть публикацию <ExternalLink size={12} /></a>}
                               {s.comment && <small>{s.comment}</small>}
                               {s.attachment_id && <Attachment id={s.attachment_id} />}
-                              {s.reason && <small>{s.reason}</small>}
-                              {parent && !!s.reach_enabled && <small>{s.reach_settled ? `Бонус за охваты: ${s.views_bonus} баллов` : `Итоги по охватам — с ${date(s.payout_due_at)} МСК`}</small>}
+                              <small>Отправлено {date(s.created_at)} МСК</small>
+                              {s.reason && <small>Комментарий к проверке: {s.reason}</small>}
+                              {parent && s.status === "approved" && !!s.reach_enabled && <small>{s.reach_settled ? `Бонус за охваты: ${s.views_bonus} баллов` : `Итоги по охватам — с ${date(s.payout_due_at)} МСК`}</small>}
                               {!parent && s.status === "approved" && (
                                 <small>
                                   {s.views === null
@@ -823,7 +742,7 @@ function App() {
                               <p className="delivery">{o.delivery}</p>
                             )}
                           </div>
-                          <Badge>{status[o.status] || "Обмен оформлен"}</Badge>
+                          <Badge>{o.status === "pending" ? "Обмен оформлен" : status[o.status]}</Badge>
                         </div>
                       ))
                     ) : (
@@ -906,7 +825,7 @@ function App() {
               </div>}
             </>
           )}
-          {!parent && ["top","wheel"].includes(tab) && (
+          {!parent && tab === "top" && (
             <>
               <PageTitle
                 eyebrow="СОЗДАВАЙ БОЛЬШЕ. ПОЛУЧАЙ БОЛЬШЕ."
@@ -1155,7 +1074,7 @@ function App() {
         </div>
       )}
       {modal && (
-        <Modal
+        <Modal key={modal.type}
           title={
             modal.type === "details"
               ? modal.mission.title
@@ -1169,7 +1088,7 @@ function App() {
                       ? (parent ? "Ваше приглашение" : "Твоё приглашение")
                       : "Клуб ждёт в Telegram"
           }
-          close={() => setModal(null)}
+          close={() => { if (!actionLock.current) setModal(null); }}
         >
           {error && (
             <div className="alert" role="alert">
@@ -1193,20 +1112,24 @@ function App() {
                   ? "Сложная миссия"
                   : "Простая миссия"}
               </Badge>
+              <MissionStatus progress={currentParticipation} parent={parent} />
               <RichText text={modal.mission.description} />
               {modal.mission.deadline && <p className="notice">Участвовать можно до {date(modal.mission.deadline)} МСК.</p>}
+              {(!parent || modal.mission.proof_type === "link") && <p>{platformHint(modal.mission)}</p>}
               <RewardTable mission={modal.mission} />
-              {parent && personal?.completed_missions?.some((m:Row)=>m.mission_id===modal.mission.id) && <p className="notice">Вы уже отправляли решение на эту миссию. Поучаствуйте в других активностях!</p>}
-              <button
-                className="wide" disabled={parent && personal?.completed_missions?.some((m:Row)=>m.mission_id===modal.mission.id)}
-                onClick={() => {
-                  if (requireUser())
-                    setModal({ type: "submit", mission: modal.mission, key: requestKey() });
-                }}
-              >
-                <Plus size={18} />
-                {parent ? "Поучаствовать" : "Отправить ролик"}
-              </button>
+              {parent && currentParticipation?.rejected && !closedForParent ? <p>{reviewNote ? <>Комментарий к проверке: <strong>{reviewNote}</strong></> : "Посмотрите комментарий к проверке в личном кабинете."} Вы можете уточнить решение и отправить его ещё раз.</p> : null}
+              {closedForParent ? (
+                <>
+                  <p>Вы уже отправляли решение на эту миссию. Поучаствуйте в других активностях!</p>
+                  <button className="wide" onClick={() => setModal(null)}>Вернуться к миссиям</button>
+                </>
+              ) : (
+                <button className="wide" onClick={() => {
+                  if (requireUser()) setModal({ type: "submit", mission: modal.mission, key: requestKey() });
+                }}>
+                  {parent ? (currentParticipation?.rejected ? "Отправить уточнение" : "Отправить решение") : (currentParticipation ? "Отправить новый ролик" : "Отправить ролик")}
+                </button>
+              )}
             </>
           )}
           {modal.type === "submit" && (
@@ -1421,7 +1344,7 @@ function Product({
               {certificateBrand === "wildberries" ? "WB" : certificateBrand || "ПОДАРОК"}
             </span>
             <span className="gift-denomination">
-              500 <small>₽</small>
+              {certificateBrand ? <>500 <small>₽</small></> : "Сертификат"}
             </span>
             <Gift className="gift-watermark" size={100} />
           </>
@@ -1461,14 +1384,16 @@ function Product({
           onClick={redeem}
         >
           {p.stock <= 0 ? (
-            "Скоро снова в маркете"
-          ) : p.requires_top && !user?.top_at ? (
+            "Подарки закончились"
+          ) : !user ? (
+            "Войти для обмена"
+          ) : p.requires_top && !user.top_at ? (
             <>
               <LockKeyhole size={16} />
               Нужен топ-статус
             </>
           ) : user && !eligible ? (
-            "Пока недоступно"
+            user.points < p.price ? `Осталось накопить ${format(p.price - user.points)} баллов` : `Принято ${user.accepted} из ${p.min_videos} ${p.track === "parent" ? "заданий" : "роликов"}`
           ) : (
             "Обменять баллы"
           )}
@@ -1477,8 +1402,34 @@ function Product({
     </article>
   );
 }
+type Participation = { approved: number; pending: number; rejected: number };
+
+function MissionStatus({ progress, parent }: { progress?: Participation; parent: boolean }) {
+  if (!progress) return null;
+  const { approved, pending, rejected } = progress;
+  const badges = parent
+    ? [approved ? ["green", "Миссия выполнена"] : pending ? ["purple", "На проверке"] : ["red", "Нужно уточнить"]]
+    : [
+        ...(approved ? [["green", `Принято роликов: ${approved}`]] : []),
+        ...(pending ? [["purple", `На проверке: ${pending}`]] : []),
+        ...(rejected ? [["red", `Нужно уточнить: ${rejected}`]] : []),
+      ];
+  return <div className="participation-status">
+    {badges.map(([tone, label]) => <Badge key={tone} tone={tone}>{label}</Badge>)}
+  </div>;
+}
+
+const platformNames: Record<string, string> = {
+  tiktok: "TikTok", youtube: "YouTube / Shorts", vk: "ВКонтакте", telegram: "Telegram",
+  instagram: "Instagram / Reels", rutube: "Rutube", dzen: "Дзен", other: "другие сайты",
+};
+function platformHint(mission: Row) {
+  const platforms: string[] = typeof mission.platforms === "string" ? JSON.parse(mission.platforms) : mission.platforms || [];
+  return platforms.length ? "Площадки для этой миссии: " + platforms.map(p => platformNames[p] || p).join(", ") + "." : "Для этой миссии подойдёт любая площадка с открытой ссылкой на публикацию.";
+}
+
 function RewardTable({ mission: m }: { mission: Row }) {
-  if (m.track === "parent") return <div className="notice"><p>За участие — {m.base} баллов в Вашу копилку после проверки.</p>{!!m.reach_enabled && <><p>Дополнительный бонус за охваты — после проверки, через 14 дней с момента отправки решения.</p><p>{m.reach_terms}</p></>}</div>;
+  if (m.track === "parent") return <div className="notice reward-note"><p>За участие — {m.base} баллов в Вашу копилку после проверки.</p>{!!m.reach_enabled && <><p>Дополнительный бонус за охваты — после проверки, через 14 дней с момента отправки решения.</p><p>{m.reach_terms}</p></>}</div>;
   return (
     <div className="reward-table">
       <h3>Сколько баллов получишь</h3>
@@ -1515,7 +1466,7 @@ function Submit({
   const [file,setFile] = useState<File | null>(null);
   if (mission.track === "parent") return <form onSubmit={e=>{e.preventDefault();submit({mission_id:mission.id,url,comment,confirmed,file});}}>
     <p className="form-mission">{mission.title}</p>{mission.deadline && <p>Решение можно отправить до {date(mission.deadline)} МСК.</p>}{!!mission.reach_enabled && <p>В этой миссии есть бонус за охваты. Условия: {mission.reach_terms}. Итоги подведём через 14 дней после отправки решения.</p>}<p>За участие — {mission.base} баллов после проверки. Видео понадобится, только если оно указано в условиях миссии.</p>
-    {mission.proof_type === "link" && <Field label="Ссылка на выполненное задание"><input type="url" required value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://…" /></Field>}
+    {mission.proof_type === "link" && <Field label="Ссылка на выполненное задание" hint={platformHint(mission)}><input type="url" required value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://…" /></Field>}
     <Field label="Ваш результат"><textarea maxLength={2000} rows={4} value={comment} onChange={e=>setComment(e.target.value)} placeholder="Поделитесь результатом — нам будет приятно узнать подробности" /></Field>
     <Field label={mission.proof_type === "screenshot" ? "Скриншот — обязательно" : "Скриншот — по желанию"} hint="PNG, JPEG или WebP, исходный файл до 8 МБ. Большие изображения сожмём перед отправкой."><input type="file" accept="image/png,image/jpeg,image/webp" required={mission.proof_type === "screenshot"} onChange={e=>setFile(e.target.files?.[0] || null)} /></Field>
     <Toggle label="Мой результат соответствует условиям миссии" checked={confirmed} onChange={setConfirmed} />
@@ -1542,7 +1493,7 @@ function Submit({
       </ol>
       <Field
         label="Ссылка на опубликованный ролик"
-        hint="YouTube, VK, TikTok, Telegram, Reels, Rutube, Дзен или другая платформа. Используй прямую ссылку на публикацию."
+        hint={platformHint(mission)}
       >
         <input
           type="url"
@@ -1605,8 +1556,7 @@ function StartGuide({
         <li>
           <b>Выбери миссию</b>
           <p>
-            Это задание на видео. В «Подробнее» — что снять, примеры и точная
-            награда.
+            Нажми «Участвовать». В карточке миссии увидишь, что снять и сколько баллов можно получить.
           </p>
         </li>
         <li>

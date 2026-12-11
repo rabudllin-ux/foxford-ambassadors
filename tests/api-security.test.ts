@@ -464,3 +464,24 @@ test("catalog supports parent gift kinds; photo uploads enforce management, MIME
  f.db.exec("UPDATE products SET active=0 WHERE id='merch'");
  assert.equal((await worker.fetch(new Request('https://club.test/api/catalog-images/'+image),f.env)).status,404);
 });
+
+test("mission participation includes every attempt and stays private to the participant and track", async t => {
+  const f = fixture(t);
+  await f.call("/track", {track:"student"}, 2);
+  const submit = (video: string) => f.call("/submissions", {
+    mission_id:"trend", url:"https://www.tiktok.com/@qa/video/" + video,
+    published_at:new Date().toISOString(), confirmed:true,
+  }, 2);
+  for (const [video, action] of [["12345","approve"], ["12346","reject"], ["12347","pending"]]) {
+    const submission = await submit(video);
+    assert.equal(submission.status, 201);
+    if (action !== "pending")
+      assert.equal((await f.call("/admin/review", {id:submission.data.id, action, reason:"Уточнить ссылку"})).status, 200);
+  }
+  const me = (await f.call("/me", undefined, 2)).data;
+  assert.deepEqual(me.mission_participation, [{mission_id:"trend", approved:1, pending:1, rejected:1}]);
+  assert.deepEqual(me.completed_missions, [{mission_id:"trend"}]);
+  assert.deepEqual((await f.call("/me", undefined, 3)).data.mission_participation, []);
+  f.db.exec("UPDATE users SET track='parent' WHERE id='2'");
+  assert.deepEqual((await f.call("/me", undefined, 2)).data.mission_participation, []);
+});

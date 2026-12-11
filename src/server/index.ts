@@ -194,6 +194,9 @@ async function publicData(env: Env, track: Track = "student") {
   };
 }
 async function me(env: Env, user: Row) {
+  const participation = await rows(env, `SELECT mission_id, sum(status='pending') AS pending,
+    sum(status='approved') AS approved, sum(status='rejected') AS rejected
+    FROM submissions WHERE user_id=? AND track=? GROUP BY mission_id`, user.id, user.track);
   return {
     user,
     video_counts: await first(env,
@@ -220,7 +223,8 @@ async function me(env: Env, user: Row) {
       "SELECT count(*) AS count FROM referrals WHERE inviter=?",
       user.id,
     ),
-    completed_missions: await rows(env,"SELECT DISTINCT mission_id FROM submissions WHERE user_id=? AND track=? AND status IN('pending','approved')",user.id,user.track),
+    mission_participation: participation,
+    completed_missions: participation.filter(m => m.pending || m.approved).map(m => ({mission_id:m.mission_id})),
     reset: user.track === "parent" ? null : await first(
       env,
       "SELECT * FROM reset_events WHERE status='scheduled'",

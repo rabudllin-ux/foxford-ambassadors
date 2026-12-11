@@ -74,3 +74,35 @@
   .gift-conditions svg { width: 13px; height: 13px; margin-top: 1px; }
   .product-body button { min-height: 44px; margin: 0; padding: 8px 4px; font-size: 14px; }
 }
+/* Each gift has its own row. Wide screens leave room for the exchange terms beside the image. */
+.layout .market-catalog { grid-template-columns: minmax(0, 1fr); }
+.market-catalog .product-body { padding: clamp(18px, 3vw, 32px); }
+.market-catalog .product-body h3 { font-size: clamp(22px, 3vw, 30px); line-height: 1.18; }
+.market-catalog .product-body > p, .market-catalog .gift-conditions li { font-size: 16px; line-height: 1.45; }
+.market-catalog .product-body button { padding: 12px 18px; font-size: 16px; }
+.market-catalog .product-body button:disabled { opacity: 1; background: #f2f1f5; color: #55505f; }
+.market-catalog .price-line { flex-direction: row; flex-wrap: wrap; align-items: baseline; margin: 8px 0; }
+.market-catalog .product-art { height: clamp(160px, 44vw, 225px); }
+@media (min-width: 700px) {
+  .market-catalog .product-card { display: grid; grid-template-columns: minmax(190px, 32%) minmax(0, 1fr); }
+  .market-catalog .product-art { height: auto; min-height: 230px; }
+  .market-catalog .product-body button { align-self: start; width: auto; }
+}
+.participation-status { display: flex; flex-wrap: wrap; align-items: start; gap: 6px; }
+.participation-status .badge { max-width: 100%; font-size: 14px; font-weight: 700; line-height: 1.35; }
+.mission-card .card-actions { display: grid; justify-items: start; gap: 10px; }
+.modal .participation-status { margin-top: 12px; }
+.mission-card .mission-deadline { color: inherit; }
+.mission-card:is(.tone-0, .tone-4) { color: #302018; background-image: linear-gradient(#ffbd908c, #ffd8af9e), url("/brand/orange.jpg"); }
+.mission-card:is(.tone-0, .tone-4) > p { color: inherit; }
+.mission-card:is(.tone-0, .tone-4) .mission-kind { border-color: #784b35; }
+@media (max-width: 620px) {
+  .mission-card .card-actions { justify-items: stretch; }
+}
+@media (max-width: 519px) {
+  .layout .mission-grid { grid-template-columns: minmax(0, 1fr); }
+  .layout .mission-card { padding: 18px; }
+  .layout .mission-card h3 { font-size: 23px; line-height: 1.15; hyphens: none; }
+  .mission-card .card-actions { gap: 12px; }
+}
+.market-catalog .product-art:has(.gift-category) { display: grid; place-items: center; }

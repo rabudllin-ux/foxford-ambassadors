@@ -2587,3 +2587,23 @@ textarea { resize: vertical; }
  .layout .mission-card h3, .layout .product-body h3 { font-size:21px;line-height:1.18; }
  .layout .product-art { height:180px; }
 }
+.modal { overflow-wrap: anywhere; }
+.modal header .icon-button { min-width: 44px; min-height: 44px; }
+.reward-note { display: grid; gap: 8px; }
+.reward-note p { color: inherit; margin: 0; }
+.market-balance, .access-pagination { flex-wrap: wrap; }
+.account-button span { max-width: 15ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.page-title h1 { overflow-wrap: anywhere; }
+.catalog-preview { max-width: min(100%, 260px); }
+:focus-visible { outline: 3px solid #5020ac; outline-offset: 2px; }
+@media (max-width: 620px) {
+  .record-list .record { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+  .record-list .record-end { grid-column: 2; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; max-width: 100%; text-align: left; }
+  .record-list .record-end strong { margin: 0; }
+  .record-list .record-end .badge { font-size: 14px; }
+  .balance-progress label > span { flex-wrap: wrap; }
+}
+@media (min-width: 761px) {
+  .club-pass { container-type: inline-size; }
+  .club-pass strong { font-size: clamp(20px, 8.5cqi, 39px); line-height: 1.1; }
+}

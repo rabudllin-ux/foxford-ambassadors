@@ -13,6 +13,7 @@ import {
 import { api, date, format, requestKey } from "./api";
 import "./admin.css";
 import { Attachment, uploadScreenshot, CatalogImagePreview } from "./Attachment";
+import { Modal } from "./Modal";
 import { Communications } from "./Communications";
 import { MissionParticipants } from "./MissionParticipants";
 import { AccessManager } from "./AccessManager";
@@ -128,7 +129,7 @@ export function Admin({
     setConfig(result.settings);
   }
   useEffect(() => {
-    setData(null);setModal(null);setSection("queue");setFilter("pending");
+    setData(null);setModal(null);setSection("queue");setFilter("pending");setShowArchive(false);
     load().catch((e) => onError(e.message));
     return ()=>{loadVersion.current++;};
   }, [track]);
@@ -250,14 +251,14 @@ export function Admin({
           <div className="panel-heading">
             <h3>{parent ? "Задания родителей" : "Ролики учеников"}</h3>
             <select
-              aria-label="Фильтр роликов"
+              aria-label="Статус проверки"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
             >
               <option value="pending">На проверке</option>
               {!parent && <option value="views">Проверить просмотры</option>}
               <option value="approved">Принятые</option>
-              <option value="rejected">Отклонённые</option>
+              <option value="rejected">Нужно уточнить</option>
               <option value="all">Все</option>
             </select>
           </div>
@@ -283,12 +284,12 @@ export function Admin({
                   <br />Итоговая проверка с {date(s.payout_due_at)} МСК
                 </small>}
                 <small>
-                  Награда: {s.base} баллов · статус:{" "}
+                  За участие — {s.base} баллов ·{" "}
                   {s.status === "pending"
                     ? "на проверке"
                     : s.status === "approved"
-                      ? "принят"
-                      : "отклонён"}
+                      ? "принято"
+                      : "нужно уточнить"}
                 </small>
                 {s.views !== null && (
                   <small>
@@ -327,7 +328,7 @@ export function Admin({
                         })
                       }
                     >
-                      Отклонить
+                      Запросить уточнение
                     </button>
                   </>
                 )}
@@ -387,8 +388,7 @@ export function Admin({
               <div className="record-content">
                 <b>{m.title}</b>
                 <small>
-                  {m.difficulty === "simple" ? "Простая" : "Сложная"} · {m.base}
-                  –{m.base + m.bonus3} баллов ·{" "}
+                  {m.difficulty === "simple" ? "Простая" : "Сложная"} · {parent ? m.base : `${m.base}–${m.base + Math.max(m.bonus1, m.bonus2, m.bonus3)}`} баллов{parent && !!m.reach_enabled && " + бонус за охваты"} ·{" "}
                   {m.archived_at ? "Завершена" : m.deadline && new Date(m.deadline).getTime()<Date.now() ? "Срок истёк" : m.active ? "Опубликована" : "Скрыта"}
                   {m.deadline && <> · до {date(m.deadline)} МСК</>}
                 </small>
@@ -501,10 +501,9 @@ export function Admin({
                   {u.id} · {u.username ? "@" + u.username : "без username"}
                 </small>
                 <small>
-                  {format(u.points)} баллов · {u.accepted} роликов ·{" "}
-                  {format(u.views)} просмотров
+                  {format(u.points)} баллов · {parent ? `принято заданий: ${u.accepted}` : `принято роликов: ${u.accepted} · просмотров: ${format(u.views)}`}
                 </small>
-                <small>{parent ? "Родитель" : "Ученик"} · {!parent && <>{u.free_spins} бесплатных вращений</>}</small>
+                <small>{parent ? "Родитель" : `Ученик · бесплатных вращений: ${u.free_spins}`}</small>
               </div>
               <button className="secondary" onClick={()=>edit("track",{user_id:u.id,name:u.name,expected_track:u.track,track:u.track==="student"?"parent":"student",reason:""})}>Сменить трек</button>
               <button
@@ -777,7 +776,7 @@ export function Admin({
             </button>
           </div>
           <p>
-            Общий баланс баллов обнуляются после предупреждения минимум за 120
+            Общий баланс баллов обнуляется после предупреждения минимум за 120
             часов. Принятые ролики, просмотры, топ-статус и бесплатные вращения
             сохраняются.
           </p>
@@ -855,41 +854,13 @@ export function Admin({
         </section>
       )}
       {modal && (
-        <div className="modal-backdrop">
-          <section
-            className="modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Редактирование"
-          >
-            <header>
-              <h2>
-                {
-                  (
-                    {
-                      participants: "Участники миссии", archive: "Завершить миссию", mission: "Настройки миссии",
-                      product: "Настройки подарка",
-                      review:
-                        form.action === "approve"
-                          ? "Принять работу"
-                          : "Отклонить работу",
-                      reach: "Бонус за охваты", views: "Учесть просмотры",
-                      adjust: "Корректировка баланса",
-                      order: "Обработка обмена",
-                      reset: "Запланировать обнуление",
-                      cancel_reset: "Отменить обнуление", track: "Смена трека участника",
-                    } as Row
-                  )[modal.type]
-                }
-              </h2>
-              <button
-                className="icon-button"
-                aria-label="Закрыть"
-                onClick={() => setModal(null)}
-              >
-                <X />
-              </button>
-            </header>
+        <Modal title={({
+          participants: "Участники миссии", archive: "Завершить миссию", mission: "Настройки миссии",
+          product: "Настройки подарка", review: form.action === "approve" ? "Принять решение участника" : "Запросить уточнение",
+          reach: "Бонус за охваты", views: "Учесть просмотры", adjust: "Корректировка баланса",
+          order: "Обработка обмена", reset: "Запланировать обнуление", cancel_reset: "Отменить обнуление",
+          track: "Смена трека участника",
+        } as Row)[modal.type]} close={() => { if (!saveLock.current) setModal(null); }}>
             {error && (
               <div className="alert" role="alert">
                 {error}
@@ -1090,7 +1061,7 @@ export function Admin({
                       за просмотры начислим при итоговой проверке, не раньше 14 дней со сдачи.
                     </p>
                   ) : (
-                    <F label="Причина отказа">
+                    <F label="Что участнику нужно уточнить?">
                       <textarea
                         required
                         maxLength={1000}
@@ -1252,8 +1223,7 @@ export function Admin({
                   обнуления.
                 </p>
               )}
-              <button
-                hidden={modal.type === "participants"}
+              {modal.type !== "participants" && <button
                 className="wide"
                 disabled={
                   busy ||
@@ -1261,11 +1231,10 @@ export function Admin({
                   (modal.type === "order" && form.status === "pending")
                 }
               >
-                {busy ? "Сохраняем…" : "Подтвердить и сохранить"}
-              </button>
+                {busy ? "Сохраняем…" : modal.type === "archive" ? "Завершить задание" : modal.type === "review" ? (form.action === "approve" ? "Подтвердить принятие" : "Отправить на уточнение") : "Сохранить"}
+              </button>}
             </form>
-          </section>
-        </div>
+        </Modal>
       )}
     </div>
   );

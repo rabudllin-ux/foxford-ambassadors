@@ -70,7 +70,8 @@
       "method": "GET",
       "path": "/api/me",
       "endpoint": "getMe",
-      "role": "member"
+      "role": "member",
+      "note": "mission_participation contains per-mission pending, approved and rejected counts across the full history for this user and current track. completed_missions remains available for older clients."
     },
     {
       "method": "POST",
