@@ -44,6 +44,10 @@
     {
       "name": "0011_parent_reach_and_copy.sql",
       "sha256": "c9aec7fcaa7bc6a0fc76aef829e2d0ae8c5d78cc60e935c2a42f559991699f93"
+    },
+    {
+      "name": "0012_catalog_missions_messages.sql",
+      "sha256": "819b6699065d3b2c911264c46f1f5d5c481353da33cb9e6cc6364084ac781868"
     }
   ],
   "seed_mission_start_reference": "2026-11-27T00:00:00.000Z",
@@ -349,6 +353,22 @@
           "type": "TEXT",
           "notnull": 1,
           "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "cid": 17,
+          "name": "deadline",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 18,
+          "name": "archived_at",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
           "pk": 0
         }
       ],
@@ -714,6 +734,22 @@
           "notnull": 1,
           "dflt_value": "'student'",
           "pk": 0
+        },
+        {
+          "cid": 11,
+          "name": "kind",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "'certificate'",
+          "pk": 0
+        },
+        {
+          "cid": 12,
+          "name": "image_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
         }
       ],
       "seed_rows": 4
@@ -1040,6 +1076,30 @@
           "notnull": 0,
           "dflt_value": null,
           "pk": 0
+        },
+        {
+          "cid": 9,
+          "name": "event",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "cid": 10,
+          "name": "track",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "'student'",
+          "pk": 0
+        },
+        {
+          "cid": 11,
+          "name": "op_id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 0
         }
       ],
       "seed_rows": 0
@@ -1219,11 +1279,102 @@
         }
       ],
       "seed_rows": 0
+    },
+    {
+      "name": "catalog_images",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "id",
+          "type": "TEXT",
+          "notnull": 0,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "actor",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 2,
+          "name": "track",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "mime",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 4,
+          "name": "bytes",
+          "type": "BLOB",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 0
+        },
+        {
+          "cid": 5,
+          "name": "created_at",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "strftime('%Y-%m-%dT%H:%M:%fZ','now')",
+          "pk": 0
+        }
+      ],
+      "seed_rows": 0
+    },
+    {
+      "name": "notification_templates",
+      "columns": [
+        {
+          "cid": 0,
+          "name": "track",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 1
+        },
+        {
+          "cid": 1,
+          "name": "event",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": null,
+          "pk": 2
+        },
+        {
+          "cid": 2,
+          "name": "body",
+          "type": "TEXT",
+          "notnull": 1,
+          "dflt_value": "''",
+          "pk": 0
+        },
+        {
+          "cid": 3,
+          "name": "version",
+          "type": "INTEGER",
+          "notnull": 1,
+          "dflt_value": "1",
+          "pk": 0
+        }
+      ],
+      "seed_rows": 17
     }
   ],
   "triggers": [
     "top_status",
-    "redeem_prize",
     "cancel_order",
     "inventory_version",
     "wheel_spin",
@@ -1231,8 +1382,6 @@
     "start_new_mission",
     "start_draft_mission",
     "check_legacy_video",
-    "confirm_exchange_price",
-    "update_order_atomically",
     "update_settings_atomically",
     "new_parent_wallet",
     "attachment_quota",
@@ -1249,14 +1398,26 @@
     "cancel_reset_atomically",
     "change_admin_access",
     "snapshot_parent_reach",
-    "parent_reach_bonus",
-    "parent_approve",
-    "parent_reject",
-    "parent_redeem",
-    "parent_order_update",
     "switch_user_track",
+    "mission_closing_guard",
+    "archive_mission",
+    "no_parent_wheel",
     "award_approve",
     "award_reject",
-    "award_views"
+    "award_views",
+    "parent_approve",
+    "parent_reject",
+    "parent_reach_bonus",
+    "parent_redeem",
+    "parent_order_update",
+    "redeem_prize",
+    "confirm_exchange_price",
+    "update_order_atomically",
+    "render_notification",
+    "save_notification_template",
+    "queue_broadcast",
+    "notify_balance_change",
+    "notify_cancelled_exchange",
+    "no_parent_attempts"
   ]
 }

@@ -14,6 +14,7 @@ try {
   const server = readFileSync(new URL("../src/server/index.ts", import.meta.url), "utf8");
   const routes = [...server.matchAll(/method === "(GET|POST)" && path === "([^"]+)"/g)].map(m => `${m[1]} ${m[2]}`).sort();
   if (server.includes('path.startsWith("/api/attachments/")')) routes.push("GET /api/attachments/:id");
+  if (server.includes('path.startsWith("/api/catalog-images/")')) routes.push("GET /api/catalog-images/:id");
   routes.sort();
   assert.deepEqual(contract.routes.map(r => `${r.method} ${r.path}`).sort(), routes, "Update the route contract after API changes");
   const endpoints = contract.routes.map(r => r.endpoint).filter(Boolean);
@@ -41,7 +42,7 @@ try {
     for (const table of tables) {
       assert.deepEqual(restore.prepare(`SELECT * FROM ${ident(table.name)} ORDER BY rowid`).all(), seed[table.name]);
     }
-    for (const name of ["users", "submissions", "orders", "operations", "ledger", "referrals", "notifications", "reset_events", "parent_wallets", "attachments"])
+    for (const name of ["users", "submissions", "orders", "operations", "ledger", "referrals", "notifications", "reset_events", "parent_wallets", "attachments", "catalog_images"])
       assert.equal(seed[name].length, 0, `Unexpected personal or operational data: ${name}`);
   } finally { restore.close(); }
   const files = {

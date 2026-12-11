@@ -12,7 +12,9 @@ import {
 } from "lucide-react";
 import { api, date, format, requestKey } from "./api";
 import "./admin.css";
-import { Attachment } from "./Attachment";
+import { Attachment, uploadScreenshot, CatalogImagePreview } from "./Attachment";
+import { Communications } from "./Communications";
+import { MissionParticipants } from "./MissionParticipants";
 import { AccessManager } from "./AccessManager";
 type Row = Record<string, any>;
 const sections = [
@@ -25,6 +27,7 @@ const sections = [
   ["wheel", "Колесо"],
   ["settings", "Правила"],
   ["resets", "Периоды"],
+  ["messages", "Уведомления и рассылки"],
   ["audit", "Журнал"],
 ];
 const localDate = (value: string) => {
@@ -102,6 +105,7 @@ export function Admin({
   onSuccess: (s: string) => void;
   refreshPublic: () => Promise<void>;
 }) {
+  const [showArchive,setShowArchive] = useState(false);
   const [track,setTrack] = useState("student");
   const parent = track === "parent";
   const loadVersion = useRef(0);
@@ -131,7 +135,7 @@ export function Admin({
   function edit(type: string, row: Row = {}) {
     setError("");
     setModal({ type, key: requestKey() });
-    setForm({ ...row });
+    setForm({ ...row, ...(type === "mission" ? {deadline:row.deadline ? localDate(row.deadline) : ""} : {}), ...(type === "product" ? {kind:row.kind || row.category || "certificate"} : {}) });
   }
   async function save(path: string, payload: Row) {
     if (saveLock.current) return;
@@ -139,6 +143,16 @@ export function Admin({
     setBusy(true);
     setError("");
     try {
+      if(path === "products") {
+        const {photoFile,...clean}=payload;
+        if(photoFile) {
+          if(!modal!.uploadKey) modal!.uploadKey=requestKey();
+          clean.image_id=await uploadScreenshot(photoFile,modal!.uploadKey,track);
+        }
+        clean.kind=clean.kind || clean.category;clean.category=clean.kind === "tech" ? "tech" : "certificate";
+        payload=clean;
+      }
+      if(path === "missions") payload={...payload,deadline:payload.deadline ? new Date(payload.deadline).toISOString() : null};
       await api("/admin/" + path, payload, modal?.key,undefined,track);
       await load();
       await refreshPublic();
@@ -162,7 +176,7 @@ export function Admin({
     setConfig((old) => ({ ...old, [name]: value }));
   const owner = user.owner;
   const manager = owner || user.role === "admin" && user.can_manage;
-  const availableSections = sections.filter(([id]) => (id !== "access" || owner) && (!parent || id !== "resets") && (manager || id === "queue" || id === "audit")).map(([id,label])=>[id,parent && id === "queue" ? "Задания" : label]);
+  const availableSections = sections.filter(([id]) => (id !== "access" || owner) && (!parent || !["resets","wheel"].includes(id)) && (manager || id === "queue" || id === "audit")).map(([id,label])=>[id,parent && id === "queue" ? "Задания" : label]);
   function openSection(id: string) {
     setSection(id);
     setError("");
@@ -367,24 +381,29 @@ export function Admin({
               Добавить миссию
             </button>
           </div>
-          {data.all_missions.map((m: Row) => (
+          <label className="toggle"><input type="checkbox" checked={showArchive} onChange={e=>setShowArchive(e.target.checked)} />Завершённые миссии · архив</label>
+          {data.all_missions.filter((m:Row)=>showArchive ? !!m.archived_at : !m.archived_at).map((m: Row) => (
             <div className="record" key={m.id}>
               <div className="record-content">
                 <b>{m.title}</b>
                 <small>
                   {m.difficulty === "simple" ? "Простая" : "Сложная"} · {m.base}
                   –{m.base + m.bonus3} баллов ·{" "}
-                  {m.active ? "Опубликована" : "Скрыта"}
+                  {m.archived_at ? "Завершена" : m.deadline && new Date(m.deadline).getTime()<Date.now() ? "Срок истёк" : m.active ? "Опубликована" : "Скрыта"}
+                  {m.deadline && <> · до {date(m.deadline)} МСК</>}
                 </small>
               </div>
-              <button className="secondary" onClick={() => edit("mission", m)}>
+              <div className="record-actions"><button className="secondary" onClick={()=>edit("participants",{id:m.id,title:m.title})}>Участники</button>
+              {!m.archived_at && <button className="secondary" onClick={()=>edit("archive",m)}>Завершить задание</button>}
+              {!m.archived_at && <button className="secondary" onClick={() => edit("mission", m)}>
                 <Pencil size={16} />
                 Изменить
-              </button>
+              </button>}</div>
             </div>
           ))}
         </section>
       )}
+      {section === "messages" && manager && <Communications key={track} track={track} data={data} refresh={load} onError={onError} />}
       {section === "market" && (
         <section className="panel">
           <div className="panel-heading">
@@ -485,7 +504,7 @@ export function Admin({
                   {format(u.points)} баллов · {u.accepted} роликов ·{" "}
                   {format(u.views)} просмотров
                 </small>
-                <small>{parent ? "Родитель" : "Ученик"} · {u.free_spins} бесплатных вращений</small>
+                <small>{parent ? "Родитель" : "Ученик"} · {!parent && <>{u.free_spins} бесплатных вращений</>}</small>
               </div>
               <button className="secondary" onClick={()=>edit("track",{user_id:u.id,name:u.name,expected_track:u.track,track:u.track==="student"?"parent":"student",reason:""})}>Сменить трек</button>
               <button
@@ -848,7 +867,7 @@ export function Admin({
                 {
                   (
                     {
-                      mission: "Настройки миссии",
+                      participants: "Участники миссии", archive: "Завершить миссию", mission: "Настройки миссии",
                       product: "Настройки подарка",
                       review:
                         form.action === "approve"
@@ -880,7 +899,7 @@ export function Admin({
               onSubmit={(e) => {
                 e.preventDefault();
                 const routes: Row = {
-                  mission: "missions",
+                  archive: "mission-archive", mission: "missions",
                   product: "products",
                   review: "review",
                   reach: "reach-bonus", views: "views",
@@ -908,8 +927,11 @@ export function Admin({
             >
               {modal.type === "reach" && <><p>{form.title}</p><p>Основные баллы уже добавлены. Укажите бонус по условиям миссии и сохраните итоги проверки охватов. Повторное начисление недоступно, в том числе при нулевом бонусе.</p><N label="Бонус, баллов" name="amount" form={form} set={set} max={1000000} /><F label="Итоги проверки охватов"><textarea required minLength={5} maxLength={2000} value={form.evidence} onChange={e=>set("evidence",e.target.value)} /></F></>}
               {modal.type === "track" && <><p>{form.name} · {form.user_id}</p><p>Балансы, задания и покупки не переносятся между треками. Они сохраняются в прежнем треке.</p><F label="Новый трек"><select value={form.track} onChange={e=>set("track",e.target.value)}><option value="student">Ученик</option><option value="parent">Родитель</option></select></F><F label="Причина смены"><textarea required minLength={3} maxLength={1000} value={form.reason} onChange={e=>set("reason",e.target.value)} /></F></>}
+              {modal.type === "participants" && <MissionParticipants id={form.id} track={track} />}
+              {modal.type === "archive" && <><p>Завершить миссию «{form.title}»?</p><p>Она исчезнет из активных миссий и переместится в архив. Участники, решения и баллы сохранятся, а уже отправленные решения можно будет проверить.</p></>}
               {modal.type === "mission" && (
                 <>
+                  <F label="Дедлайн (необязательно)"><input type="datetime-local" value={form.deadline || ""} onChange={e=>set("deadline",e.target.value)} /><small>Время устройства. Участнику покажем дату по Москве. После этой даты новые решения не принимаются. Оставьте пустым, если срока нет.</small></F>
                   <F label="Название">
                     <input
                       required
@@ -1006,13 +1028,15 @@ export function Admin({
                       onChange={(e) => set("description", e.target.value)}
                     />
                   </F>
+                  <F label="Фотография подарка"><input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{set("photoFile",e.target.files?.[0] || null);if(modal)modal.uploadKey=requestKey();}} /><small>Рекомендуем 1200 × 900 пикселей (4:3), предмет по центру. PNG, JPEG или WebP до 8 МБ, сожмём до 1 МБ. Избегайте мелкого текста на фото.</small></F>
+                  {(form.image_id || form.photoFile) && <><CatalogImagePreview id={form.image_id} file={form.photoFile} /><button type="button" className="secondary" onClick={()=>{set("image_id",null);set("photoFile",null);}}>Убрать фото</button></>}
                   <F label="Категория">
                     <select
-                      value={form.category}
-                      onChange={(e) => set("category", e.target.value)}
+                      value={form.kind || form.category}
+                      onChange={(e) => set("kind", e.target.value)}
                     >
                       <option value="certificate">Сертификат</option>
-                      <option value="tech">Техника</option>
+                      <option value="tech">Техника</option><option value="merch">Мерч</option><option value="foxies">Фоксики на платформе</option><option value="promo">Промокоды</option><option value="other">Другое</option>
                     </select>
                   </F>
                   <div className="form-grid">
@@ -1121,7 +1145,7 @@ export function Admin({
                       onChange={(e) => set("currency", e.target.value)}
                     >
                       <option value="points">Общий баланс баллов</option>
-                      <option value="free_spins">Бесплатные вращения</option>
+                      {!parent && <option value="free_spins">Бесплатные вращения</option>}
                     </select>
                   </F>
                   <N
@@ -1229,6 +1253,7 @@ export function Admin({
                 </p>
               )}
               <button
+                hidden={modal.type === "participants"}
                 className="wide"
                 disabled={
                   busy ||

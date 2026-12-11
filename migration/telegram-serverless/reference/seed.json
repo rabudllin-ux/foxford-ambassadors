@@ -25,7 +25,9 @@
       "proof_type": "link",
       "platforms": "[]",
       "reach_enabled": 0,
-      "reach_terms": ""
+      "reach_terms": "",
+      "deadline": null,
+      "archived_at": null
     },
     {
       "id": "edit",
@@ -44,7 +46,9 @@
       "proof_type": "link",
       "platforms": "[]",
       "reach_enabled": 0,
-      "reach_terms": ""
+      "reach_terms": "",
+      "deadline": null,
+      "archived_at": null
     },
     {
       "id": "lifehack",
@@ -63,7 +67,9 @@
       "proof_type": "link",
       "platforms": "[]",
       "reach_enabled": 0,
-      "reach_terms": ""
+      "reach_terms": "",
+      "deadline": null,
+      "archived_at": null
     },
     {
       "id": "teacher-tiktok",
@@ -82,7 +88,9 @@
       "proof_type": "link",
       "platforms": "[]",
       "reach_enabled": 0,
-      "reach_terms": ""
+      "reach_terms": "",
+      "deadline": null,
+      "archived_at": null
     },
     {
       "id": "teacher-telegram",
@@ -101,7 +109,9 @@
       "proof_type": "link",
       "platforms": "[]",
       "reach_enabled": 0,
-      "reach_terms": ""
+      "reach_terms": "",
+      "deadline": null,
+      "archived_at": null
     }
   ],
   "submissions": [],
@@ -117,7 +127,9 @@
       "requires_top": 0,
       "active": 1,
       "version": 1,
-      "track": "student"
+      "track": "student",
+      "kind": "certificate",
+      "image_id": null
     },
     {
       "id": "airpods",
@@ -130,7 +142,9 @@
       "requires_top": 1,
       "active": 1,
       "version": 1,
-      "track": "student"
+      "track": "student",
+      "kind": "tech",
+      "image_id": null
     },
     {
       "id": "goldapple",
@@ -143,7 +157,9 @@
       "requires_top": 0,
       "active": 0,
       "version": 1,
-      "track": "student"
+      "track": "student",
+      "kind": "certificate",
+      "image_id": null
     },
     {
       "id": "wildberries",
@@ -156,7 +172,9 @@
       "requires_top": 0,
       "active": 0,
       "version": 1,
-      "track": "student"
+      "track": "student",
+      "kind": "certificate",
+      "image_id": null
     }
   ],
   "orders": [],
@@ -173,5 +191,110 @@
       "data": "{\"weekly_limit\":0,\"top_videos\":10,\"top_views\":10000,\"referral_bonus\":50,\"spin_cost\":50,\"free_spins_per_video\":0,\"wheel_enabled\":false,\"wheel_prizes\":[{\"points\":0,\"weight\":5000},{\"points\":25,\"weight\":3000},{\"points\":50,\"weight\":1500},{\"points\":100,\"weight\":450},{\"points\":300,\"weight\":50}],\"notice\":\"\",\"referral_enabled\":false}"
     }
   ],
-  "attachments": []
+  "attachments": [],
+  "catalog_images": [],
+  "notification_templates": [
+    {
+      "track": "student",
+      "event": "approved",
+      "body": "",
+      "version": 1
+    },
+    {
+      "track": "student",
+      "event": "rejected",
+      "body": "",
+      "version": 1
+    },
+    {
+      "track": "student",
+      "event": "points",
+      "body": "",
+      "version": 1
+    },
+    {
+      "track": "student",
+      "event": "reach",
+      "body": "",
+      "version": 1
+    },
+    {
+      "track": "student",
+      "event": "exchange",
+      "body": "",
+      "version": 1
+    },
+    {
+      "track": "student",
+      "event": "delivery",
+      "body": "",
+      "version": 1
+    },
+    {
+      "track": "student",
+      "event": "cancelled",
+      "body": "",
+      "version": 1
+    },
+    {
+      "track": "student",
+      "event": "adjusted",
+      "body": "",
+      "version": 1
+    },
+    {
+      "track": "parent",
+      "event": "approved",
+      "body": "",
+      "version": 1
+    },
+    {
+      "track": "parent",
+      "event": "rejected",
+      "body": "",
+      "version": 1
+    },
+    {
+      "track": "parent",
+      "event": "points",
+      "body": "",
+      "version": 1
+    },
+    {
+      "track": "parent",
+      "event": "reach",
+      "body": "",
+      "version": 1
+    },
+    {
+      "track": "parent",
+      "event": "exchange",
+      "body": "",
+      "version": 1
+    },
+    {
+      "track": "parent",
+      "event": "delivery",
+      "body": "",
+      "version": 1
+    },
+    {
+      "track": "parent",
+      "event": "cancelled",
+      "body": "",
+      "version": 1
+    },
+    {
+      "track": "parent",
+      "event": "adjusted",
+      "body": "",
+      "version": 1
+    },
+    {
+      "track": "student",
+      "event": "referral",
+      "body": "",
+      "version": 1
+    }
+  ]
 }

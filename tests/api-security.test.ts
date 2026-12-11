@@ -249,7 +249,7 @@ test("student track keeps weekly quota and delayed payout while supporting multi
   assert.equal(f.row("SELECT platform FROM submissions WHERE id='"+id+"'").platform,"youtube");
 });
 
-test("parent market and wheel spend only parent points; cross-track catalog access is rejected",async t=>{
+test("parent market spends only parent points, parent wheel is disabled and cross-track catalog access is rejected",async t=>{
   const f=fixture(t);await f.call("/track",{track:"parent"},2);await f.call("/me");
   f.db.exec("UPDATE users SET points=900 WHERE id='2'; UPDATE parent_wallets SET points=300 WHERE user_id='2'; UPDATE products SET stock=1 WHERE id='ozon'; INSERT INTO products(id,name,description,category,price,stock,track) VALUES('parent-gift','Подарок','Для родителей','certificate',100,1,'parent'); UPDATE parent_settings SET data=json_set(data,'$.wheel_enabled',json('true'))");
   assert.equal((await f.call("/redeem",{product_id:"ozon",expected_price:500},2)).status,409);
@@ -260,8 +260,8 @@ test("parent market and wheel spend only parent points; cross-track catalog acce
   assert.equal((await f.call("/admin/orders",{id:order.data.id,status:"cancelled"})).status,404);
   assert.equal((await f.call("/admin/orders",{id:order.data.id,status:"cancelled"},1,randomUUID(),parentHeaders)).status,200);
   assert.equal(f.row("SELECT points FROM parent_wallets WHERE user_id='2'").points,300);
-  const spin=await f.call("/spin",{expected_cost:50},2);assert.equal(spin.status,200);
-  assert.equal(f.row("SELECT points FROM parent_wallets WHERE user_id='2'").points,250+spin.data.points);
+  const spin=await f.call("/spin",{expected_cost:50},2);assert.equal(spin.status,403);
+  assert.equal(f.row("SELECT points FROM parent_wallets WHERE user_id='2'").points,300);
   assert.equal(f.row("SELECT points FROM users WHERE id='2'").points,900);
   const student=(await f.call("/admin/overview")).data, parent=(await f.call("/admin/overview",undefined,1,randomUUID(),parentHeaders)).data;
   assert.ok(student.all_products.every((p:any)=>p.track==='student'));assert.equal(parent.all_products.length,1);
@@ -403,4 +403,64 @@ test("parent reach zero outcome closes review, default missions reject bonuses a
     if(id==='reach-zero')assert.equal((await f.call("/admin/reach-bonus",payload,1,randomUUID(),parentHeaders)).status,409);
   }
   assert.equal(f.row("SELECT points FROM parent_wallets WHERE user_id='2'").points,20);
+});
+
+test("mission deadlines close new entries, archiving preserves participants and review",async t=>{
+ const f=fixture(t);await f.call("/track",{track:"parent"},2);
+ const mission={id:"closing",title:"Миссия",description:"Условия",difficulty:"simple",base:20,bonus1:0,bonus2:0,bonus3:0,active:true,position:1,proof_type:"fact",platforms:[],deadline:"2020-01-01T00:00:00Z"};
+ assert.equal((await f.call("/admin/missions",mission,1,randomUUID(),parentHeaders)).status,200);
+ assert.equal((await f.call("/submissions",{mission_id:"closing",confirmed:true},2)).status,409);
+ assert.equal((await f.call("/admin/missions",{...mission,deadline:null},1,randomUUID(),parentHeaders)).status,200);
+ const key=randomUUID();assert.equal((await f.call("/submissions",{mission_id:"closing",confirmed:true},2,key)).status,201);
+ const row=f.row("SELECT * FROM missions WHERE id='closing'");const archive=randomUUID();
+ assert.equal((await f.call("/admin/mission-archive",{id:row.id,version:row.version},2,archive,parentHeaders)).status,403);
+ assert.equal((await f.call("/admin/mission-archive",{id:row.id,version:row.version},1,archive,parentHeaders)).status,200);
+ assert.equal((await f.call("/admin/mission-archive",{id:row.id,version:row.version},1,archive,parentHeaders)).status,200);
+ assert.equal((await f.call("/admin/mission-participants?id=closing",undefined,1,randomUUID(),parentHeaders)).data.submissions[0].user_id,"2");
+ assert.equal((await f.call("/admin/mission-participants?id=closing")).status,404);
+ assert.equal((await f.call("/admin/review",{id:key,action:"approve"},1,randomUUID(),parentHeaders)).status,200);
+ assert.equal(f.row("SELECT points FROM parent_wallets WHERE user_id='2'").points,20);
+ assert.equal((await f.call("/admin/missions",mission,1,randomUUID(),parentHeaders)).status,409);
+});
+
+test("notification templates are separate, versioned and frozen on enqueue; broadcasts retry once and never send automatically in request",async t=>{
+ const f=fixture(t);await f.call("/track",{track:"parent"},2);await f.call("/track",{track:"student"},3);await f.call("/me");
+ const template={event:"approved",version:1,body:"Миссия {mission}: +{points}. {details}"};
+ assert.equal((await f.call("/admin/notification-template",template,2,randomUUID(),parentHeaders)).status,403);
+ assert.equal((await f.call("/admin/notification-template",template,1,randomUUID(),parentHeaders)).status,200);
+ assert.equal((await f.call("/admin/notification-template",template,1,randomUUID(),parentHeaders)).status,409);
+ f.db.exec("INSERT INTO missions(id,title,description,difficulty,base,bonus1,bonus2,bonus3,track,proof_type) VALUES('notify','Миссия семьи','Условия','simple',40,0,0,0,'parent','fact')");
+ const key=randomUUID();await f.call("/submissions",{mission_id:'notify',confirmed:true},2,key);
+ await f.call("/admin/review",{id:key,action:"approve"},1,randomUUID(),parentHeaders);
+ const message=f.row("SELECT text FROM notifications WHERE event='approved'").text;
+ assert.match(message,/Миссия семьи: \+40/);
+ await f.call("/admin/notification-template",{...template,version:2,body:"Новый текст"},1,randomUUID(),parentHeaders);
+ assert.equal(f.row("SELECT text FROM notifications WHERE event='approved'").text,message);
+ assert.equal(f.row("SELECT body FROM notification_templates WHERE event='approved' AND track='student'").body,"");
+ assert.equal((await f.call("/admin/broadcast",{audience:'all',text:'Привет!',confirmed:false})).status,400);
+ const broadcast=randomUUID(),payload={audience:'parent',text:'Новости для родителей',confirmed:true};
+ assert.equal((await f.call("/admin/broadcast",payload,2)).status,403);
+ assert.equal((await f.call("/admin/broadcast",payload,1,broadcast,parentHeaders)).status,200);
+ assert.equal((await f.call("/admin/broadcast",payload,1,broadcast,parentHeaders)).status,200);
+ assert.equal(f.row(`SELECT count(*) n FROM notifications WHERE op_id='${broadcast}'`).n,1);
+ assert.equal(f.row(`SELECT user_id,sent_at FROM notifications WHERE op_id='${broadcast}'`).user_id,'2');
+ assert.equal(f.row(`SELECT sent_at FROM notifications WHERE op_id='${broadcast}'`).sent_at,null);
+ const all=randomUUID();await f.call('/admin/broadcast',{...payload,audience:'all'},1,all);
+ assert.equal(f.row(`SELECT count(*) n FROM notifications WHERE op_id='${all}'`).n,3);
+});
+
+test("catalog supports parent gift kinds; photo uploads enforce management, MIME and track, photos publish with catalog only",async t=>{
+ const f=fixture(t);await f.call('/me');await f.call('/track',{track:'parent'},2);
+ const png=Uint8Array.from([137,80,78,71,13,10,26,10,1]);
+ async function upload(id:number,key:string,mime='image/png') {return worker.fetch(new Request('https://club.test/api/admin/catalog-image',{method:'POST',headers:{Authorization:auth(id),'Content-Type':mime,'Idempotency-Key':key,'X-Admin-Track':'parent'},body:png}),f.env);}
+ assert.equal((await upload(2,randomUUID())).status,403);
+ assert.equal((await upload(1,randomUUID(),'image/svg+xml')).status,400);
+ const image=randomUUID();assert.equal((await upload(1,image)).status,200);
+ const gift={id:'merch',name:'Футболка',description:'Подарок клуба',category:'certificate',kind:'merch',price:100,stock:1,min_videos:0,active:true,image_id:image};
+ assert.equal((await f.call('/admin/products',gift,1,randomUUID(),parentHeaders)).status,200);
+ const publicImage=await worker.fetch(new Request('https://club.test/api/catalog-images/'+image),f.env);assert.equal(publicImage.status,200);assert.equal((await publicImage.arrayBuffer()).byteLength,png.length);
+ assert.equal((await f.call('/admin/products',{...gift,id:'wrong',kind:'other'})).status,400);
+ assert.equal(f.row("SELECT kind FROM products WHERE id='merch'").kind,'merch');
+ f.db.exec("UPDATE products SET active=0 WHERE id='merch'");
+ assert.equal((await worker.fetch(new Request('https://club.test/api/catalog-images/'+image),f.env)).status,404);
 });

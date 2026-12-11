@@ -45,7 +45,7 @@ function trackValue(value: unknown): Track {
 }
 const settings = async (env: Env, track: Track = "student") => {
   const row = (await first(env, track === "parent" ? "SELECT * FROM parent_settings WHERE id=1" : "SELECT * FROM settings WHERE id=1"))!;
-  return { support_chat_url: "", ...JSON.parse(row.data), version: row.version };
+  return { support_chat_url: "", ...JSON.parse(row.data), ...(track === "parent" ? {wheel_enabled:false,free_spins_per_video:0} : {}), version: row.version };
 };
 const fail = (message: string, status = 400): never => {
   throw new HttpError(status, message);
@@ -182,7 +182,7 @@ async function publicData(env: Env, track: Track = "student") {
     track,
     missions: await rows(
       env,
-      "SELECT * FROM missions WHERE active=1 AND track=? ORDER BY position,id", track,
+      "SELECT * FROM missions WHERE active=1 AND archived_at IS NULL AND (deadline IS NULL OR deadline>=strftime('%Y-%m-%dT%H:%M:%fZ','now')) AND track=? ORDER BY position,id", track,
     ),
     products: await rows(
       env,
@@ -243,6 +243,14 @@ async function api(request: Request, env: Env): Promise<Response> {
       ok: Boolean(await first(env, "SELECT id FROM settings WHERE id=1")),
       telegram_ready: Boolean(env.BOT_TOKEN),
     });
+  if (method === "GET" && path.startsWith("/api/catalog-images/")) {
+    const id=path.slice("/api/catalog-images/".length);
+    const viewer=request.headers.has("Authorization") ? await userFor(request,env) : null;
+    const image=await first(env,"SELECT mime,bytes FROM catalog_images WHERE id=? AND (?=1 OR EXISTS(SELECT 1 FROM products WHERE image_id=? AND active=1))",id,viewer && canManage(viewer) ? 1 : 0,id);
+    if(!image) fail("Фото не найдено.",404);
+    const b=image!.bytes; const bytes=b instanceof ArrayBuffer ? b : ArrayBuffer.isView(b) ? new Uint8Array(b.buffer,b.byteOffset,b.byteLength) : Uint8Array.from(b);
+    return new Response(bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes).buffer as ArrayBuffer,{headers:{"Content-Type":image!.mime,"Cache-Control":"private,no-store"}});
+  }
   const user = await userFor(request, env);
   const adminTrack = path.startsWith("/api/admin/") ? trackValue(request.headers.get("X-Admin-Track") || "student") : user.track;
   if (method === "GET" && path === "/api/me") return json(await me(env, user));
@@ -357,6 +365,7 @@ async function api(request: Request, env: Env): Promise<Response> {
     );
   }
   if (method === "POST" && path === "/api/spin") {
+    if(user.track === "parent") fail("Колесо недоступно для родительского профиля.",403);
     const config = await settings(env,user.track),
       cached = await first(
         env,
@@ -414,6 +423,9 @@ async function api(request: Request, env: Env): Promise<Response> {
         env,
         "SELECT o.*,u.name AS user_name FROM orders o JOIN users u ON u.id=o.user_id WHERE o.track=? ORDER BY o.created_at DESC LIMIT 200",adminTrack,
       ) : [],
+      notification_templates: owner ? await rows(env,"SELECT * FROM notification_templates WHERE track=?",adminTrack) : [],
+      audience_counts: owner ? await rows(env,"SELECT CASE WHEN track_chosen=1 THEN track ELSE 'unselected' END track,count(*) n FROM users GROUP BY 1") : [],
+      broadcasts: owner ? await rows(env,"SELECT o.id,o.data,o.created_at,count(n.id) total,sum(CASE WHEN n.sent_at IS NOT NULL THEN 1 ELSE 0 END) sent,sum(CASE WHEN n.sent_at IS NULL AND n.attempts>=6 THEN 1 ELSE 0 END) failed FROM operations o LEFT JOIN notifications n ON n.op_id=o.id WHERE o.kind IN('broadcast','parent_broadcast') AND o.track=? GROUP BY o.id ORDER BY o.created_at DESC LIMIT 20",adminTrack) : [],
       operations: await rows(
         env,
         owner ? "SELECT id,kind,actor,target,ref,created_at FROM operations WHERE track=? ORDER BY created_at DESC LIMIT 100"
@@ -441,6 +453,30 @@ async function api(request: Request, env: Env): Promise<Response> {
       ...(!query ? [] : [numeric ? query : pattern]),offset);
     const audit = await rows(env,"SELECT id,actor,target,data,created_at FROM operations WHERE kind='role_change' ORDER BY created_at DESC,id DESC LIMIT 20");
     return json({ users: users.slice(0,40).map(row=>({...row,owner:row.id===env.OWNER_TELEGRAM_ID})),has_more:users.length>40,offset,audit });
+  }
+  if (method === "POST" && path === "/api/admin/catalog-image") {
+    admin(user,true);
+    const bytes=await boundedBytes(request,1048576),mime=request.headers.get("Content-Type") || "";
+    const png=bytes.length>8 && [137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v);
+    const jpeg=bytes.length>3 && bytes[0]===255 && bytes[1]===216 && bytes[2]===255;
+    const webp=bytes.length>12 && new TextDecoder().decode(bytes.slice(0,4))==="RIFF" && new TextDecoder().decode(bytes.slice(8,12))==="WEBP";
+    if(!(mime==="image/png"&&png || mime==="image/jpeg"&&jpeg || mime==="image/webp"&&webp)) fail("Выберите PNG, JPEG или WebP до 1 МБ.");
+    const id=keyFor(request),old=await first(env,"SELECT actor,track FROM catalog_images WHERE id=?",id);
+    if(old && (old.actor!==user.id || old.track!==adminTrack)) fail("Выберите фото заново.",409);
+    if(!old) {
+      const quota=await first(env,"SELECT count(*) n FROM catalog_images WHERE actor=? AND created_at>=strftime('%Y-%m-%dT00:00:00.000Z','now')",user.id);
+      if(quota!.n>=100) fail("На сегодня достаточно загрузок. Попробуйте завтра.",429);
+      await statement(env,"INSERT INTO catalog_images(id,actor,track,mime,bytes) VALUES(?,?,?,?,?)",id,user.id,adminTrack,mime,bytes.buffer).run();
+    }
+    return json({id});
+  }
+  if(method === "GET" && path === "/api/admin/mission-participants") {
+    admin(user,true);
+    const id=textField(url.searchParams.get("id"),"Миссия",80),offset=integer(Number(url.searchParams.get("offset") || 0),"Страница",0,1000000);
+    const mission=await first(env,"SELECT id,title FROM missions WHERE id=? AND track=?",id,adminTrack);
+    if(!mission) fail("Миссия не найдена.",404);
+    const list=await rows(env,"SELECT s.id,s.user_id,u.name,u.username,s.status,s.created_at FROM submissions s JOIN users u ON u.id=s.user_id WHERE s.mission_id=? AND s.track=? ORDER BY s.created_at DESC,s.id LIMIT 51 OFFSET ?",id,adminTrack,offset);
+    return json({mission,submissions:list.slice(0,50),has_more:list.length>50});
   }
   const b = await body(request);
   if (method === "POST" && path === "/api/admin/access") {
@@ -524,6 +560,17 @@ async function api(request: Request, env: Env): Promise<Response> {
     );
   }
   admin(user, true);
+  if(method === "POST" && path === "/api/admin/mission-archive") {
+    return json(await operation(env,request,user,"mission_archive",user.id,textField(b.id,"Миссия",80),{version:integer(b.version,"Версия",1,1000000000)}));
+  }
+  if(method === "POST" && path === "/api/admin/notification-template") {
+    return json(await operation(env,request,user,"template_update",user.id,textField(b.event,"Событие",40),{version:integer(b.version,"Версия",1,1000000000),body:textField(b.body,"Текст уведомления",2000,0)}));
+  }
+  if(method === "POST" && path === "/api/admin/broadcast") {
+    if(b.confirmed!==true) fail("Проверьте текст и подтвердите отправку.");
+    if(!["student","parent","all"].includes(b.audience)) fail("Выберите получателей.");
+    return json(await operation(env,request,user,"broadcast",user.id,"broadcast",{audience:b.audience,text:textField(b.text,"Текст рассылки",3500)}));
+  }
   if (method === "POST" && path === "/api/admin/reach-bonus") {
     if (adminTrack !== "parent") fail("Бонус доступен только для родительских миссий.",403);
     const submission = await first(env,"SELECT * FROM submissions WHERE id=? AND track='parent'",String(b.id));
@@ -541,8 +588,11 @@ async function api(request: Request, env: Env): Promise<Response> {
   }
   if (method === "POST" && path === "/api/admin/missions") {
     const id = b.id ? textField(b.id, "ID", 80) : keyFor(request);
-    const old = await first(env,"SELECT track FROM missions WHERE id=?",id);
+    const old = await first(env,"SELECT track,archived_at FROM missions WHERE id=?",id);
     if (old && old.track !== adminTrack) fail("Миссия относится к другому треку.",409);
+    if(old?.archived_at) fail("Миссия завершена. Создайте новую, чтобы пригласить участников.",409);
+    const deadline=b.deadline ? new Date(String(b.deadline)) : null;
+    if(deadline && !Number.isFinite(deadline.getTime())) fail("Проверьте дату завершения миссии.");
     const proof = adminTrack === "student" ? "link" : b.proof_type || "fact";
     if (!["link","fact","screenshot"].includes(proof)) fail("Выберите подтверждение выполнения.");
     let platforms: any;
@@ -554,7 +604,7 @@ async function api(request: Request, env: Env): Promise<Response> {
     await env.DB.batch([
       statement(
         env,
-        `INSERT INTO missions(id,title,description,difficulty,base,bonus1,bonus2,bonus3,active,position,track,proof_type,platforms,reach_enabled,reach_terms) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,description=excluded.description,difficulty=excluded.difficulty,base=excluded.base,bonus1=excluded.bonus1,bonus2=excluded.bonus2,bonus3=excluded.bonus3,active=excluded.active,position=excluded.position,proof_type=excluded.proof_type,platforms=excluded.platforms,reach_enabled=excluded.reach_enabled,reach_terms=excluded.reach_terms,version=missions.version+1`,
+        `INSERT INTO missions(id,title,description,difficulty,base,bonus1,bonus2,bonus3,active,position,track,proof_type,platforms,reach_enabled,reach_terms,deadline) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,description=excluded.description,difficulty=excluded.difficulty,base=excluded.base,bonus1=excluded.bonus1,bonus2=excluded.bonus2,bonus3=excluded.bonus3,active=excluded.active,position=excluded.position,proof_type=excluded.proof_type,platforms=excluded.platforms,reach_enabled=excluded.reach_enabled,reach_terms=excluded.reach_terms,deadline=excluded.deadline,version=missions.version+1`,
         id,
         textField(b.title, "Название", 150),
         textField(b.description, "Описание", 12000),
@@ -568,6 +618,7 @@ async function api(request: Request, env: Env): Promise<Response> {
         adminTrack,proof,JSON.stringify(platforms),
         adminTrack === "parent" && b.reach_enabled ? 1 : 0,
         adminTrack === "parent" && b.reach_enabled ? textField(b.reach_terms,"Условия бонуса за охваты",4000,5) : "",
+        deadline?.toISOString() || null,
       ),
       statement(
         env,
@@ -588,10 +639,14 @@ async function api(request: Request, env: Env): Promise<Response> {
     if (old && old.track !== adminTrack) fail("Подарок относится к другому треку.",409);
     if (!["certificate", "tech"].includes(b.category))
       fail("Выберите категорию.");
+    const kind=b.kind || b.category;
+    if(!["certificate","tech","merch","foxies","promo","other"].includes(kind)) fail("Выберите тип подарка.");
+    const imageId=b.image_id ? textField(b.image_id,"Фото",80) : null;
+    if(imageId && !await first(env,"SELECT id FROM catalog_images WHERE id=? AND track=?",imageId,adminTrack)) fail("Фото относится к другому разделу.");
     const changes = await env.DB.batch([
       statement(
         env,
-        `INSERT INTO products(id,name,description,category,price,stock,min_videos,requires_top,active,track) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,category=excluded.category,price=excluded.price,stock=excluded.stock,min_videos=excluded.min_videos,requires_top=excluded.requires_top,active=excluded.active,version=products.version+1 WHERE products.version=?`,
+        `INSERT INTO products(id,name,description,category,price,stock,min_videos,requires_top,active,track,kind,image_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,category=excluded.category,price=excluded.price,stock=excluded.stock,min_videos=excluded.min_videos,requires_top=excluded.requires_top,active=excluded.active,kind=excluded.kind,image_id=excluded.image_id,version=products.version+1 WHERE products.version=?`,
         id,
         textField(b.name, "Название", 150),
         textField(b.description || "", "Описание", 2000, 0),
@@ -601,7 +656,7 @@ async function api(request: Request, env: Env): Promise<Response> {
         integer(b.min_videos, "Минимум роликов", 0, 1000),
         adminTrack === "student" && b.requires_top ? 1 : 0,
         b.active ? 1 : 0,
-        adminTrack,
+        adminTrack,kind,imageId,
         Number(b.version || 0),
       ),
       statement(
@@ -638,13 +693,13 @@ async function api(request: Request, env: Env): Promise<Response> {
       top_views: integer(b.top_views, "Просмотры для статуса", 1, 1e9),
       referral_bonus: integer(b.referral_bonus, "За друга"),
       spin_cost: integer(b.spin_cost, "Стоимость вращения", 1),
-      free_spins_per_video: integer(
+      free_spins_per_video: adminTrack === "parent" ? 0 : integer(
         b.free_spins_per_video,
         "Вращения за ролик",
         0,
         100,
       ),
-      wheel_enabled: Boolean(b.wheel_enabled),
+      wheel_enabled: adminTrack === "student" && Boolean(b.wheel_enabled),
       referral_enabled: adminTrack === "student" && Boolean(b.referral_enabled),
       wheel_prizes: validatePrizes(b.wheel_prizes),
       notice: textField(b.notice || "", "Объявление", 1000, 0),
@@ -660,6 +715,7 @@ async function api(request: Request, env: Env): Promise<Response> {
       !(await first(env, "SELECT id FROM users WHERE id=? AND track=?", String(b.user_id),adminTrack))
     )
       fail("Участник не найден.", 404);
+    if(adminTrack === "parent" && b.currency !== "points") fail("Для родителей доступны только баллы.");
     if (!["points", "bonuses", "free_spins"].includes(b.currency))
       fail("Неизвестная валюта.");
     return json(
@@ -823,7 +879,7 @@ export async function scheduled(env: Env) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             chat_id: message.user_id,
-            text: message.text,
+            text: String(message.text).slice(0,4000).replace(/[\uD800-\uDBFF]$/,""),
           }),
         },
       );
@@ -875,6 +931,9 @@ export default {
       const known: [string, string][] = [
         ["REACH_NOT_DUE_OR_SETTLED", "Бонус за охваты можно добавить один раз после принятия решения и через 14 дней после его отправки."],
         ["REACH_INVALID", "Проверьте количество баллов и опишите итоги проверки охватов."],
+        ["MISSION_CLOSED", "Эта миссия уже завершилась. Выберите другую активность — будем рады Вашему участию!"],
+        ["PARENT_WHEEL_DISABLED", "Колесо недоступно для родительского профиля."],
+        ["TEMPLATE_CHANGED", "Текст уведомления уже изменён. Обновите список."],
         ["ACCESS_CHANGED", "Доступ уже изменён. Обновите список и повторите действие."],
         ["OWNER_ACCESS_PROTECTED", "Доступ владельца защищён."],
         ["ACCESS_INVALID", "Недопустимый уровень доступа."],

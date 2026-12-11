@@ -292,8 +292,8 @@ function App() {
   const pendingSpinKey = useRef<string | null>(null);
   const user = personal?.user;
   const parent = (user?.track || pub?.track) === "parent";
-  const visibleTabs = tabs.filter(t => !parent || t.id !== "top");
-  useEffect(() => { if (parent && tab === "top") navigate("profile"); }, [parent,tab]);
+  const visibleTabs = tabs.filter(t => !parent || !["top","wheel"].includes(t.id));
+  useEffect(() => { if (parent && ["top","wheel"].includes(tab)) navigate("profile"); }, [parent,tab]);
   async function refresh() {
     const publicResult = await api("/public");
     setPub(publicResult);
@@ -615,6 +615,7 @@ function App() {
                           </span>
                         </div>
                         <h3>{mission.title}</h3>
+                        {mission.deadline && <small className="mission-deadline">До {date(mission.deadline)} МСК</small>}
                         <p>{missionTeaser(mission)}</p>
                         <div className="mission-reward">
                           <strong>{mission.base} баллов</strong>
@@ -905,7 +906,7 @@ function App() {
               </div>}
             </>
           )}
-          {!parent && tab === "top" && (
+          {!parent && ["top","wheel"].includes(tab) && (
             <>
               <PageTitle
                 eyebrow="СОЗДАВАЙ БОЛЬШЕ. ПОЛУЧАЙ БОЛЬШЕ."
@@ -966,7 +967,7 @@ function App() {
               </div>
             </>
           )}
-          <div hidden={tab !== "wheel"}>
+          {!parent && <div hidden={tab !== "wheel"}>
               <PageTitle
                 eyebrow="ЕЩЁ НЕМНОГО УДАЧИ"
                 title="Колесо баллов"
@@ -1082,7 +1083,7 @@ function App() {
                   </section>
                 </div>
               </div>
-          </div>
+          </div>}
           {tab === "admin" &&
             (user?.role === "admin" || user?.role === "moderator" ? (
               <Admin
@@ -1193,6 +1194,7 @@ function App() {
                   : "Простая миссия"}
               </Badge>
               <RichText text={modal.mission.description} />
+              {modal.mission.deadline && <p className="notice">Участвовать можно до {date(modal.mission.deadline)} МСК.</p>}
               <RewardTable mission={modal.mission} />
               {parent && personal?.completed_missions?.some((m:Row)=>m.mission_id===modal.mission.id) && <p className="notice">Вы уже отправляли решение на эту миссию. Поучаствуйте в других активностях!</p>}
               <button
@@ -1405,7 +1407,7 @@ function Product({
             : certificateBrand || "other-product")
         }
       >
-        {p.category === "tech" ? (
+        {p.image_id ? <img className="catalog-photo" src={"/api/catalog-images/"+p.image_id} alt={p.name} loading="lazy" /> : p.kind && !["tech","certificate"].includes(p.kind) ? <div className="gift-category"><Gift size={44} /><span>{({merch:"Мерч",foxies:"Фоксики на платформе",promo:"Промокод",other:"Подарок"} as Row)[p.kind]}</span></div> : p.category === "tech" ? (
           <>
             <div className="earbuds">
               <i />
@@ -1512,7 +1514,7 @@ function Submit({
   const [comment,setComment] = useState("");
   const [file,setFile] = useState<File | null>(null);
   if (mission.track === "parent") return <form onSubmit={e=>{e.preventDefault();submit({mission_id:mission.id,url,comment,confirmed,file});}}>
-    <p className="form-mission">{mission.title}</p>{!!mission.reach_enabled && <p>В этой миссии есть бонус за охваты. Условия: {mission.reach_terms}. Итоги подведём через 14 дней после отправки решения.</p>}<p>За участие — {mission.base} баллов после проверки. Видео понадобится, только если оно указано в условиях миссии.</p>
+    <p className="form-mission">{mission.title}</p>{mission.deadline && <p>Решение можно отправить до {date(mission.deadline)} МСК.</p>}{!!mission.reach_enabled && <p>В этой миссии есть бонус за охваты. Условия: {mission.reach_terms}. Итоги подведём через 14 дней после отправки решения.</p>}<p>За участие — {mission.base} баллов после проверки. Видео понадобится, только если оно указано в условиях миссии.</p>
     {mission.proof_type === "link" && <Field label="Ссылка на выполненное задание"><input type="url" required value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://…" /></Field>}
     <Field label="Ваш результат"><textarea maxLength={2000} rows={4} value={comment} onChange={e=>setComment(e.target.value)} placeholder="Поделитесь результатом — нам будет приятно узнать подробности" /></Field>
     <Field label={mission.proof_type === "screenshot" ? "Скриншот — обязательно" : "Скриншот — по желанию"} hint="PNG, JPEG или WebP, исходный файл до 8 МБ. Большие изображения сожмём перед отправкой."><input type="file" accept="image/png,image/jpeg,image/webp" required={mission.proof_type === "screenshot"} onChange={e=>setFile(e.target.files?.[0] || null)} /></Field>
@@ -1532,7 +1534,7 @@ function Submit({
         });
       }}
     >
-      <p className="form-mission">{mission.title}</p>
+      <p className="form-mission">{mission.title}</p>{mission.deadline && <p>Решение можно отправить до {date(mission.deadline)} МСК.</p>}
       <ol className="submit-checklist">
         <li>Ролик уже опубликован в открытом профиле на выбранной платформе.</li>
         <li>В описании есть #Фоксфорд, требования миссии выполнены.</li>

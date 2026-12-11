@@ -1,0 +1,7 @@
+import React,{useEffect,useRef,useState} from "react";
+import {api,date} from "./api";
+export function MissionParticipants({id,track}:{id:string;track:string}) {
+ const [offset,setOffset]=useState(0),[data,setData]=useState<any>(null),[error,setError]=useState(""); const version=useRef(0);
+ useEffect(()=>{const n=++version.current;setData(null);setError("");api("/admin/mission-participants?id="+encodeURIComponent(id)+"&offset="+offset,undefined,undefined,undefined,track).then(r=>{if(n===version.current)setData(r);}).catch(e=>{if(n===version.current)setError(e.message);});return()=>{version.current++;};},[id,track,offset]);
+ return <div>{error&&<p role="alert">{error}</p>}{!data&&!error&&<p>Загружаем участников…</p>}{data&&<><h3>{data.mission.title}</h3><p className="small muted">История всех отправок, включая повторные после уточнений.</p>{!data.submissions.length&&<p>Пока никто не участвовал.</p>}{data.submissions.map((r:any)=><div className="record" key={r.id}><div className="record-content"><b>{r.name}</b><small>{r.username?"@"+r.username+" · ":""}Telegram ID: {r.user_id}</small><small>{date(r.created_at)} МСК · {r.status==="approved"?"Принято":r.status==="pending"?"На проверке":"Нужно уточнить"}</small></div></div>)}<div className="access-pagination"><button type="button" disabled={!offset} onClick={()=>setOffset(Math.max(0,offset-50))}>Назад</button><span>Страница {offset/50+1}</span><button type="button" disabled={!data.has_more} onClick={()=>setOffset(offset+50)}>Далее</button></div></>}</div>;
+}

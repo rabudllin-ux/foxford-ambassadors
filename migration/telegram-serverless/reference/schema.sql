@@ -15,7 +15,7 @@ CREATE TABLE missions (
  id TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL, difficulty TEXT NOT NULL CHECK(difficulty IN ('simple','complex')),
  base INTEGER NOT NULL CHECK(base>=0), bonus1 INTEGER NOT NULL CHECK(bonus1>=0), bonus2 INTEGER NOT NULL CHECK(bonus2>=0), bonus3 INTEGER NOT NULL CHECK(bonus3>=0),
  active INTEGER NOT NULL DEFAULT 1 CHECK(active IN(0,1)), position INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1
-, started_at TEXT, track TEXT NOT NULL DEFAULT 'student' CHECK(track IN('student','parent')), proof_type TEXT NOT NULL DEFAULT 'link' CHECK(proof_type IN('link','fact','screenshot')), platforms TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(platforms)), reach_enabled INTEGER NOT NULL DEFAULT 0 CHECK(reach_enabled IN(0,1)), reach_terms TEXT NOT NULL DEFAULT '');
+, started_at TEXT, track TEXT NOT NULL DEFAULT 'student' CHECK(track IN('student','parent')), proof_type TEXT NOT NULL DEFAULT 'link' CHECK(proof_type IN('link','fact','screenshot')), platforms TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(platforms)), reach_enabled INTEGER NOT NULL DEFAULT 0 CHECK(reach_enabled IN(0,1)), reach_terms TEXT NOT NULL DEFAULT '', deadline TEXT, archived_at TEXT);
 
 CREATE TABLE submissions (
  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), mission_id TEXT NOT NULL REFERENCES missions(id),
@@ -35,7 +35,7 @@ CREATE TABLE products (
  id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL, category TEXT NOT NULL CHECK(category IN('certificate','tech')),
  price INTEGER NOT NULL CHECK(price>0), stock INTEGER NOT NULL DEFAULT 0 CHECK(stock>=0), min_videos INTEGER NOT NULL DEFAULT 0 CHECK(min_videos>=0),
  requires_top INTEGER NOT NULL DEFAULT 0 CHECK(requires_top IN(0,1)), active INTEGER NOT NULL DEFAULT 1 CHECK(active IN(0,1)), version INTEGER NOT NULL DEFAULT 1
-, track TEXT NOT NULL DEFAULT 'student' CHECK(track IN('student','parent')));
+, track TEXT NOT NULL DEFAULT 'student' CHECK(track IN('student','parent')), kind TEXT NOT NULL DEFAULT 'certificate' CHECK(kind IN('certificate','tech','merch','foxies','promo','other')), image_id TEXT REFERENCES catalog_images(id));
 
 CREATE TABLE orders (
  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), product_id TEXT NOT NULL REFERENCES products(id),
@@ -56,7 +56,7 @@ CREATE TABLE ledger (
 
 CREATE TABLE referrals (friend TEXT PRIMARY KEY REFERENCES users(id), inviter TEXT NOT NULL REFERENCES users(id), op_id TEXT NOT NULL REFERENCES operations(id));
 
-CREATE TABLE notifications (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL REFERENCES users(id), text TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, sent_at TEXT, error TEXT, next_attempt_at TEXT NOT NULL DEFAULT '', lease_token TEXT, lease_until TEXT);
+CREATE TABLE notifications (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL REFERENCES users(id), text TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, sent_at TEXT, error TEXT, next_attempt_at TEXT NOT NULL DEFAULT '', lease_token TEXT, lease_until TEXT, event TEXT NOT NULL DEFAULT '', track TEXT NOT NULL DEFAULT 'student', op_id TEXT);
 
 CREATE TABLE reset_events (id TEXT PRIMARY KEY, due_at TEXT NOT NULL, announced_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'scheduled' CHECK(status IN('scheduled','completed','cancelled')), restock TEXT NOT NULL CHECK(json_valid(restock)));
 
@@ -90,3 +90,9 @@ CREATE INDEX submission_track ON submissions(track,status,created_at);
 CREATE INDEX ledger_track ON ledger(user_id,track,id DESC);
 
 CREATE UNIQUE INDEX parent_mission_once ON submissions(user_id,mission_id) WHERE track='parent' AND status IN('pending','approved');
+
+CREATE TABLE catalog_images(id TEXT PRIMARY KEY, actor TEXT NOT NULL REFERENCES users(id),track TEXT NOT NULL CHECK(track IN('student','parent')),mime TEXT NOT NULL,bytes BLOB NOT NULL CHECK(length(bytes)<=1048576),created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now')));
+
+CREATE INDEX notifications_operation ON notifications(op_id);
+
+CREATE TABLE notification_templates(track TEXT NOT NULL CHECK(track IN('student','parent')),event TEXT NOT NULL,body TEXT NOT NULL DEFAULT '',version INTEGER NOT NULL DEFAULT 1,PRIMARY KEY(track,event));

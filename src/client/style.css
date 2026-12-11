@@ -2528,3 +2528,62 @@ hr {
 }
 /* Student and parent tracks share the brand, never a wallet. */
 .onboarding{max-width:680px;margin:6vh auto;padding:32px}.track-options,.track-tabs{display:flex;gap:12px;flex-wrap:wrap;margin:20px 0}.track-options>button{flex:1;min-width:220px;padding:24px;text-align:left;display:grid;gap:12px}.track-options strong{font-size:24px}.track-options span{font-size:15px;font-weight:400}.track-badge{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 20px}.track-badge small{width:100%;color:#777}.proof-image{display:block;max-width:100%;max-height:240px;object-fit:contain;border-radius:12px;margin:12px 0}.platform-options{display:flex;flex-wrap:wrap;gap:12px}.platform-options label{display:flex;align-items:center;gap:6px}.platform-options input{width:auto}.mobile-nav:has(>button:nth-child(4):last-child){grid-template-columns:repeat(4,1fr)}
+/* Responsive content must size from its available column, including Telegram WebViews. */
+.layout *, .modal *, .onboarding * { min-width: 0; }
+.page-title, .panel, .record-content, .mission-card, .product-body, .notice, .toast, .alert, .field { overflow-wrap: anywhere; }
+button, .button, summary { white-space: normal; }
+button svg, .record svg, .notice>svg, .alert>svg { flex-shrink: 0; }
+input:not([type=checkbox]):not([type=radio]), select, textarea { max-width: 100%; }
+textarea { resize: vertical; }
+.record-content a { overflow-wrap: anywhere; }
+.record-end { flex-shrink: 0; max-width: 45%; }
+.mission-deadline { display:block; font-size:13px; line-height:1.45; margin:8px 0; color:var(--muted); }
+.product-art:has(.catalog-photo) { padding:0; background:#f6f4fa; }
+.catalog-photo { width:100%;height:100%;object-fit:contain;display:block; }
+.gift-category { display:grid;place-items:center;gap:14px;text-align:center;padding:12px; }
+.gift-category span { font-size:clamp(16px,2.2vw,24px);font-weight:700;line-height:1.2; }
+.catalog-preview { display:block;max-width:260px;max-height:180px;object-fit:contain; }
+.record-actions { display:flex;flex-wrap:wrap;gap:8px;align-items:center; }
+.message-preview { white-space:pre-wrap;background:#f6f4fa;padding:18px;border-radius:14px;overflow-wrap:anywhere; }
+.broadcast-confirm { border:2px solid #d5c7f1;border-radius:18px;padding:20px;margin-top:20px; }
+.communications details { padding:16px 0;border-bottom:1px solid #e8e4ed; }
+.communications summary { cursor:pointer;font-weight:700;margin-bottom:12px; }
+.communications h3:not(:first-child) { margin-top:30px; }
+@media (max-width:760px) {
+ .record { flex-wrap:wrap;gap:12px; }
+ .record-content { flex:1 1 160px; }
+ .record-actions { width:100%; }
+ .panel-heading { flex-wrap:wrap;gap:12px; }
+ .modal { width:min(100%,680px);max-height:calc(100dvh - 24px);overflow-y:auto; }
+ .modal header h2 { font-size:clamp(22px,6vw,30px); }
+ .mission-card .card-actions { display:grid;gap:8px; }
+ .mission-card .card-actions>p { font-size:12px;line-height:1.4;margin:0; }
+ .mission-kind { white-space:normal;line-height:1.3; }
+}
+@media (max-width:380px) {
+ .onboarding { padding:20px;margin:12px; }
+ .track-options>button { min-width:0;flex-basis:100%;padding:18px; }
+ .profile-grid { grid-template-columns: minmax(0,1fr); }
+ .panel { padding:16px; }
+ .mission-card h3, .product-body h3 { font-size:17px;line-height:1.2;hyphens:none; }
+ .mission-card, .product-body { padding:12px; }
+ .gift-category { padding:6px;gap:8px; }
+ .access-search>.field { min-width:0;flex-basis:100%; }
+ .access-editor,.broadcast-confirm { padding:14px; }
+}
+@media (max-width:620px) {
+ .page-title h1 { font-size:clamp(26px,7vw,40px);line-height:1.12; }
+ .balance-card h2 { font-size:clamp(32px,10vw,46px);overflow-wrap:anywhere; }
+ .page-title { overflow-wrap:normal; }
+}
+@media (max-width:359px) {
+ .mission-grid, .product-grid { grid-template-columns:minmax(0,1fr); }
+ .mission-card h3, .product-body h3 { font-size:21px;line-height:1.18; }
+ .product-art { height:180px; }
+ .mission-card .card-actions button:not(.secondary) { display:inline-flex; }
+}
+@media (max-width:359px) {
+ .layout .mission-grid, .layout .product-grid { grid-template-columns:minmax(0,1fr); }
+ .layout .mission-card h3, .layout .product-body h3 { font-size:21px;line-height:1.18; }
+ .layout .product-art { height:180px; }
+}

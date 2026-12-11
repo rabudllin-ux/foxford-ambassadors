@@ -160,6 +160,48 @@
       "endpoint": "settleParentReachBonus",
       "role": "manager",
       "note": "Parent only; approved submission with snapshotted reach terms; at least 14 days from submission; once only including zero; amount integer 0..1000000, evidence required. Atomic ledger and wallet. Non-owner cannot review own participation."
+    },
+    {
+      "method": "GET",
+      "path": "/api/catalog-images/:id",
+      "endpoint": "getCatalogImage",
+      "role": "public",
+      "note": "Only images bound to active products; never expose private participant proofs."
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/catalog-image",
+      "endpoint": "uploadCatalogImage",
+      "role": "manager",
+      "note": "Binary PNG/JPEG/WebP max 1 MiB; track-bound; not participant proof."
+    },
+    {
+      "method": "GET",
+      "path": "/api/admin/mission-participants",
+      "endpoint": "listMissionParticipants",
+      "role": "manager",
+      "note": "Track-bound mission history, including archive; pagination 50."
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/mission-archive",
+      "endpoint": "archiveMission",
+      "role": "manager",
+      "note": "Optimistic mission version, soft archive; preserve submissions and review."
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/notification-template",
+      "endpoint": "updateNotificationTemplate",
+      "role": "manager",
+      "note": "Track and event, version check, template frozen atomically when queued."
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/broadcast",
+      "endpoint": "queueBroadcast",
+      "role": "manager",
+      "note": "Audience student/parent/all, confirmed true, idempotent enqueue; delivery via leased scheduled worker."
     }
   ]
 }

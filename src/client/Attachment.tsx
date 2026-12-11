@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { tg, requestKey } from "./api";
 
-export async function uploadScreenshot(file: File, key = requestKey()): Promise<string> {
+export async function uploadScreenshot(file: File, key = requestKey(), catalogTrack?: string): Promise<string> {
   if (!["image/png","image/jpeg","image/webp"].includes(file.type)) throw new Error("Выберите PNG, JPEG или WebP.");
   if (file.size > 8 * 1024 * 1024) throw new Error("Исходный скриншот должен быть меньше 8 МБ.");
   let blob: Blob = file;
@@ -20,7 +20,7 @@ export async function uploadScreenshot(file: File, key = requestKey()): Promise<
     } finally { URL.revokeObjectURL(url); }
   }
   if (blob.size > 1048576) throw new Error("Уменьшите скриншот до 1 МБ.");
-  const response = await fetch("/api/attachments",{method:"POST",signal:AbortSignal.timeout(20000),headers:{Authorization:"tma "+tg().initData,"Content-Type":blob.type,"Idempotency-Key":key},body:blob});
+  const response = await fetch(catalogTrack ? "/api/admin/catalog-image" : "/api/attachments",{method:"POST",signal:AbortSignal.timeout(20000),headers:{...(catalogTrack ? {"X-Admin-Track":catalogTrack} : {}),Authorization:"tma "+tg().initData,"Content-Type":blob.type,"Idempotency-Key":key},body:blob});
   const result: any = await response.json();
   if (!response.ok) throw new Error(result.error || "Не удалось загрузить скриншот.");
   return result.id;
@@ -38,4 +38,10 @@ export function Attachment({ id }: { id: string }) {
     return ()=>{controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);};
   },[id]);
   return url ? <a href={url} target="_blank" rel="noreferrer"><img className="proof-image" src={url} alt="Скриншот подтверждения" /></a> : <small>{error || "Загружаем скриншот…"}</small>;
+}
+
+export function CatalogImagePreview({id,file}:{id?:string;file?:File}) {
+ const [url,setUrl]=useState("");
+ useEffect(()=>{const controller=new AbortController();let objectUrl="";setUrl("");if(file){objectUrl=URL.createObjectURL(file);setUrl(objectUrl);}else if(id){fetch("/api/catalog-images/"+encodeURIComponent(id),{signal:controller.signal,headers:{Authorization:"tma "+tg()?.initData}}).then(async r=>{if(!r.ok)throw Error();return r.blob();}).then(blob=>{if(!controller.signal.aborted){objectUrl=URL.createObjectURL(blob);setUrl(objectUrl);}}).catch(()=>{});}return()=>{controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);};},[id,file]);
+ return url?<img className="catalog-preview" src={url} alt="Фото подарка" />:null;
 }
