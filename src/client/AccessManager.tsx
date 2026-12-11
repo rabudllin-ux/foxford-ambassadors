@@ -11,19 +11,46 @@ export function AccessManager({ onError, onSuccess }: {onError:(message:string)=
   const [selected,setSelected] = useState<Row | null>(null), [access,setAccess] = useState("moderator"), [reason,setReason] = useState(""), [error,setError] = useState("");
   const requestId = useRef(""), lock = useRef(false), version = useRef(0);
   async function load() {
-    const current=++version.current;setLoading(true);
-    try {const result=await api("/admin/access?q="+encodeURIComponent(filter)+"&offset="+offset);if(current===version.current)setData(result);}
-    finally {if(current===version.current)setLoading(false);}
+    const current = ++version.current;
+    setLoading(true);
+    setError("");
+    try {
+      const result = await api("/admin/access?q="+encodeURIComponent(filter)+"&offset="+offset);
+      if (current === version.current) setData(result);
+    } catch (e) {
+      if (current !== version.current) return;
+      const message = (e as Error).message;
+      setError(message);
+      onError(message);
+    } finally {
+      if (current === version.current) setLoading(false);
+    }
   }
-  useEffect(()=>{setData(null);load().catch(e=>{setError(e.message);onError(e.message);});return()=>{version.current++;};},[filter,offset]);
+  useEffect(() => {
+    setData(null);
+    void load();
+    return () => { version.current++; };
+  },[filter,offset]);
+  function search(next: string) {
+    setSelected(null);
+    if (next === filter && offset === 0) void load();
+    else {
+      setOffset(0);
+      setFilter(next);
+    }
+  }
   async function save() {
-    if(!selected || lock.current)return;
-    lock.current=true;setBusy(true);setError("");
+    if (!selected || lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError("");
     try {
       await api("/admin/access",{user_id:selected.id,access,expected_version:selected.access_version,reason},requestId.current);
-      setSelected(null);await load();onSuccess(access === "member" ? "Доступ к админке отозван" : "Доступ к админке сохранён");
-    } catch(e) {setError((e as Error).message);}
-    finally {lock.current=false;setBusy(false);}
+      setSelected(null);
+      onSuccess(access === "member" ? "Доступ к админке отозван" : "Доступ к админке сохранён");
+      await load();
+    } catch (e) { setError((e as Error).message); }
+    finally { lock.current = false; setBusy(false); }
   }
   return <section className="panel access-manager">
     <h3>Доступы к админке</h3>
@@ -33,10 +60,10 @@ export function AccessManager({ onError, onSuccess }: {onError:(message:string)=
       <p><b>Администратор</b> — управляет миссиями, подарками, балансами, треками, правилами и периодами. Видит данные выдачи. Не может назначать доступы.</p>
       <p><b>Без доступа</b> — обычный участник. Его задания, баллы и покупки сохраняются.</p>
     </div>
-    <form className="access-search" onSubmit={e=>{e.preventDefault();setOffset(0);setFilter(query.trim());setSelected(null);setError("");}}>
+    <form className="access-search" onSubmit={e=>{e.preventDefault();if(!busy && !loading) search(query.trim());}}>
       <label className="field"><span>Найти участника по Telegram ID или @username</span><input value={query} maxLength={100} onChange={e=>setQuery(e.target.value)} placeholder="123456789 или @username" /></label>
       <button disabled={busy || loading}>Найти</button>
-      <button type="button" className="secondary" disabled={busy || loading} onClick={()=>{setQuery("");setFilter("");setOffset(0);setSelected(null);load().catch(e=>setError(e.message));}}>Обновить список</button>
+      <button type="button" className="secondary" disabled={busy || loading} onClick={()=>{setQuery("");search("");}}>Обновить список</button>
     </form>
     <p className="small muted">Если человека нет в списке, попросите его сначала открыть Mini App через бота. @username может меняться — перед назначением проверьте числовой Telegram ID.</p>
     {error && <div className="alert" role="alert">{error}</div>}

@@ -846,6 +846,16 @@ async function api(request: Request, env: Env): Promise<Response> {
   }
   if (method === "POST" && path === "/api/admin/resets") {
     if (adminTrack !== "student") fail("Периоды техники доступны только ученическому треку.",403);
+    const key = keyFor(request);
+    async function existingSchedule() {
+      const entry = await first(env,"SELECT actor,kind,ref,track FROM operations WHERE id=?",key);
+      if (!entry) return null;
+      if (entry.actor !== user.id || entry.kind !== "reset_schedule" || entry.track !== "student")
+        return fail("Этот ключ уже использован для другой операции.",409);
+      return json({ id:entry.ref });
+    }
+    const saved = await existingSchedule();
+    if (saved) return saved;
     const due = new Date(String(b.due_at));
     if (
       !Number.isFinite(due.getTime()) ||
@@ -866,8 +876,7 @@ async function api(request: Request, env: Env): Promise<Response> {
         fail("Пополнять можно только существующую технику.");
       restock[id] = integer(count, "Пополнение");
     }
-    const id = crypto.randomUUID(),
-      announced = new Date().toISOString();
+    const id = key, announced = new Date().toISOString();
     await env.DB.batch([
       statement(
         env,
@@ -885,14 +894,16 @@ async function api(request: Request, env: Env): Promise<Response> {
       statement(
         env,
         "INSERT INTO operations(id,kind,actor,target,ref,data) VALUES(?,?,?,?,?,?)",
-        crypto.randomUUID(),
+        key,
         "reset_schedule",
         user.id,
         user.id,
         id,
         JSON.stringify({ due_at: due.toISOString(), restock }),
       ),
-    ]);
+    ]).catch(async (error) => {
+      if (!await existingSchedule()) throw error;
+    });
     return json({ id });
   }
   if (method === "POST" && path === "/api/admin/resets/cancel") {
@@ -921,7 +932,7 @@ export async function scheduled(env: Env) {
         await statement(
           env,
           "INSERT INTO operations(id,kind,actor,target,ref,data) VALUES(?,?,?,?,?,?)",
-          "reset_" + reset.id,
+          "system:reset:" + reset.id,
           "reset",
           owner.id,
           owner.id,

@@ -597,3 +597,45 @@ test("photo upload retries remain successful under concurrency and at the daily 
   assert.equal((await upload(key,3)).status,409);
   assert.equal(f.row("SELECT count(*) n FROM attachments").n,30);
 });
+
+test("reset scheduling is idempotent through concurrent retries and after cancellation", async t => {
+  const f=fixture(t);
+  await f.call("/track",{track:"student"},2);
+  await f.call("/track",{track:"parent"},3);
+  const key=randomUUID();
+  const input={due_at:new Date(Date.now()+6*86400000).toISOString(),restock:{}};
+  const attempts = await Promise.all([
+    f.call("/admin/resets",input,1,key),
+    f.call("/admin/resets",input,1,key),
+  ]);
+  assert.deepEqual(attempts.map(r=>r.status),[200,200]);
+  assert.deepEqual(attempts[0].data,attempts[1].data);
+  const id=attempts[0].data.id;
+  assert.equal(f.row("SELECT count(*) n FROM reset_events").n,1);
+  assert.equal(f.row("SELECT count(*) n FROM notifications WHERE user_id='2'").n,1);
+  assert.equal(f.row("SELECT count(*) n FROM notifications WHERE user_id='3'").n,0);
+  assert.equal((await f.call("/admin/resets/cancel",{id})).status,200);
+  const retry=await f.call("/admin/resets",input,1,key);
+  assert.deepEqual(retry.data,{id});
+  assert.equal(f.row("SELECT status FROM reset_events").status,"cancelled");
+  assert.equal(f.row("SELECT count(*) n FROM operations WHERE kind='reset_schedule'").n,1);
+  assert.equal((await f.call("/admin/adjust",{user_id:"2",currency:"points",amount:5,reason:"Тест"},1,key)).status,409);
+});
+
+test("scheduled reset completes once and uses an internal operation ID", async t => {
+  const f=fixture(t);
+  await f.call("/me");
+  await f.call("/track",{track:"student"},2);
+  f.db.exec(`UPDATE users SET points=123 WHERE id='2';
+    INSERT INTO reset_events(id,due_at,announced_at,restock)
+    VALUES('period-fixture','2020-01-10','2020-01-01','{"airpods":2}');`);
+  const stock=f.row("SELECT stock FROM products WHERE id='airpods'").stock;
+  f.env.BOT_TOKEN=undefined;
+  await scheduled(f.env);
+  await scheduled(f.env);
+  assert.equal(f.row("SELECT status FROM reset_events").status,"completed");
+  assert.equal(f.row("SELECT points FROM users WHERE id='2'").points,0);
+  assert.equal(f.row("SELECT stock FROM products WHERE id='airpods'").stock,stock+2);
+  assert.equal(f.row("SELECT count(*) n FROM operations WHERE kind='reset'").n,1);
+  assert.equal(f.row("SELECT id FROM operations WHERE kind='reset'").id,"system:reset:period-fixture");
+});

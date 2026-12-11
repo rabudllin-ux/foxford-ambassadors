@@ -222,6 +222,7 @@ function App() {
   const wheel = useRef<WheelMotion>(null);
   const actionLock = useRef(false);
   const pendingSpinKey = useRef<string | null>(null);
+  const pendingRedeem = useRef(new Map<string, string>());
   const user = personal?.user;
   const parent = (user?.track || pub?.track) === "parent";
   const visibleTabs = tabs.filter(t => !parent || !["top","wheel"].includes(t.id));
@@ -312,6 +313,19 @@ function App() {
     } finally {
       actionLock.current = false;
       setBusy(false);
+    }
+  }
+  async function redeem(product: Row) {
+    const productId = product.id as string;
+    const key = pendingRedeem.current.get(productId) || requestKey();
+    pendingRedeem.current.set(productId,key);
+    try {
+      await api("/redeem",{ product_id:productId, expected_price:product.price },key);
+      pendingRedeem.current.delete(productId);
+    } catch (e) {
+      if (e instanceof ApiError && e.status < 500 && ![408,429].includes(e.status))
+        pendingRedeem.current.delete(productId);
+      throw e;
     }
   }
   async function spin() {
@@ -818,7 +832,7 @@ function App() {
                       updating={syncing || !!syncError}
                       redeem={() => {
                         if (requireUser())
-                          setModal({ type: "redeem", product: p, key: requestKey() });
+                          setModal({ type: "redeem", product: p });
                       }}
                     />
                   ))}
@@ -1169,7 +1183,7 @@ function App() {
                 disabled={busy || syncing || !!syncError}
                 onClick={() =>
                   action(
-                    () => api("/redeem", { product_id: modal.product.id, expected_price: modal.product.price }, modal.key),
+                    () => redeem(modal.product),
                     "Подарок зарезервирован!",
                   )
                 }
