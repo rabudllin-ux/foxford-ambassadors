@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Disposable CI runner only. No real bot token or repository push.
 set -euo pipefail
+[[ ${GITHUB_ACTIONS:-} == true && ${DISPOSABLE_DOCKER_HOST:-} == yes ]] || {
+  echo "This test requires an isolated GitHub-hosted runner." >&2; exit 1;
+}
 scratch=$(mktemp -d)
 git archive HEAD | tar -x -C "$scratch"
 cd "$scratch"
@@ -54,4 +57,11 @@ git -C .. commit -qm broken
 if ./update.sh; then echo "Broken candidate accepted"; exit 1; fi
 check_value 18
 test "$(git log -1 --format=%s)" = upgrade
+dc exec -T app node vps/manage.mjs backup ci-verified.sqlite
+dc exec -T app test -s /backups/ci-verified.sqlite
+sed -i 's|^APP_URL=.*|APP_URL=https://example.com/|' .env
+dc up -d --no-build --force-recreate --wait
+base=http://127.0.0.1:13789
+curl -fsS "$base/app/profile" | grep -q '<base href="/">'
+check_value 18
 echo "Docker install, persistent state, upgrade and rollback passed"

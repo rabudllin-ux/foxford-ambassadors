@@ -4,10 +4,11 @@ Telegram Mini App для миссий, видео, баллов и подарк�
 
 [Приватный репозиторий проекта](https://github.com/rabudllin-ux/foxford-ambassadors) · основная ветка main.
 
-**Разработчику: [начните с START_HERE.md](START_HERE.md).** Там собраны два сценария: редактирование текущего тестового бота и перенос на Telegram Serverless. Для ежедневной работы есть [инструкция администратора](docs/ADMIN_GUIDE.md).
+**Разработчику: [начните с START_HERE.md](START_HERE.md).** Для Linux VPS используйте [инструкцию Docker Compose](docs/VPS.md). Для тестового бота сохранён Cloudflare, для Telegram Serverless подготовлен комплект переноса. Для ежедневной работы есть [инструкция администратора](docs/ADMIN_GUIDE.md).
 
 | Что нужно сделать | Куда перейти |
 |---|---|
+| Запустить на Linux VPS и обновлять из GitHub | [Docker Compose, Nginx, резервные копии и восстановление](docs/VPS.md) |
 | Продолжать менять работающего тестового бота | [Локальная разработка → проверки → публикация](docs/TEST_BOT_DEVELOPMENT.md) |
 | Забрать материалы для Telegram Serverless | [Схема, триггеры, seed, карта API и конфигурация](migration/telegram-serverless/README.md) |
 | Выполнить перенос на Telegram | [План реализации и приёмки](docs/TELEGRAM_SERVERLESS.md) |
@@ -15,15 +16,15 @@ Telegram Mini App для миссий, видео, баллов и подарк�
 
 Рабочий путь Cloudflare сохранён. Комплект Telegram Serverless — материалы для адаптера, а не уже развёрнутая замена backend. Разработка переноса ведётся в отдельной копии/ветке; текущий тестовый бот продолжает обновляться из проверенного кода main.
 
-Текущий релиз: [v 1.0 Ready to Release](docs/releases/v1.0.0.md). [Отчёт проверки](docs/SECURITY_REVIEW.md).
+Текущий релиз [v1.1.0 — Self-Hosted & Docker Support](docs/releases/v1.1.0.md). [Отчёт проверки](docs/SECURITY_REVIEW.md).
 
 ## Скачать отдельный пакет для переноса
 
-**[Скачать весь комплект одним ZIP — снимок handoff-2026-12-11-v1.0.0](https://github.com/rabudllin-ux/foxford-ambassadors/archive/refs/tags/handoff-2026-12-11-v1.0.0.zip).** Для скачивания из приватного репозитория нужен доступ GitHub. Архив можно отдельно передать разработчикам; после распаковки начните с [START_HERE](START_HERE.md) и [инструкции к пакету](docs/TRANSFER_PACKAGE.md).
+**[Скачать весь комплект одним ZIP — снимок handoff-2026-12-15-v1.1.0](https://github.com/rabudllin-ux/foxford-ambassadors/archive/refs/tags/handoff-2026-12-15-v1.1.0.zip).** Для скачивания из приватного репозитория нужен доступ GitHub. Архив можно отдельно передать разработчикам; после распаковки начните с [START_HERE](START_HERE.md) и [инструкции к пакету](docs/TRANSFER_PACKAGE.md).
 
 В архиве — Mini App, админка, сервер, фирменные материалы, миграции, тесты и вся документация, включая [план переноса на Telegram Serverless](docs/TELEGRAM_SERVERLESS.md). Рабочую базу участников и секреты передают отдельно по [руководству отдела](docs/HANDOFF.md). Для сохранения истории изменений используйте Git clone вместо ZIP.
 
-Чтобы собрать новый локальный пакет из сохранённого Git-коммита, выполните `npm run package:handoff`. В `handoff/` появятся ZIP, manifest с ревизией/списком файлов и SHA-256. Ссылка выше закреплена за снимком от 11.12.2026. Текущий код работает на Cloudflare; перенос на Telegram Serverless выполняется по гайду и требует реализации адаптера.
+Чтобы собрать новый локальный пакет из сохранённого Git-коммита, выполните `npm run package:handoff`. В `handoff/` появятся ZIP, manifest с ревизией/списком файлов и SHA-256. Ссылка выше закреплена за снимком от 15.12.2026. Код работает в Docker и на Cloudflare, перенос на Telegram Serverless выполняется по гайду и требует реализации адаптера.
 
 **Назначение прав:** Админка → Доступы. Только владелец назначает модераторов/администраторов и отзывает доступ. [Уровни и инструкция](docs/releases/v0.3.0.md).
 
@@ -35,9 +36,21 @@ Telegram Mini App для миссий, видео, баллов и подарк�
 - Колесо, рефералы и бесплатные попытки.
 - Админка, проверка Telegram-подписи, журнал начислений и уведомления.
 
-React 19, TypeScript, Vite, Cloudflare Workers и D1. Для разработки используется **Node.js 24** и npm. Версии пакетов фиксирует package-lock.json.
+React 19, TypeScript, Vite. Варианты сервера — Node.js с SQLite и Cloudflare Workers с D1. Для разработки используется **Node.js 24** и npm. Версии пакетов фиксирует package-lock.json.
 
-## Быстрый запуск
+## Быстрый запуск на Linux VPS
+
+Из чистой копии ветки main выполните команды ниже. Создавайте файл окружения только при первой установке.
+
+~~~bash
+install -m 600 .env.example .env
+nano .env
+docker compose up -d --build --wait
+~~~
+
+Укажите публичный адрес, например `APP_URL=https://example.com/foxford-ambassadors/`, токен, имя бота и Telegram ID владельца. Подключите HTTPS по [инструкции VPS](docs/VPS.md). Для обновления из GitHub запускайте `./update.sh` без предварительного `git pull`. База и резервные копии сохраняются в отдельных томах. Данные тестового стенда автоматически не переносятся.
+
+## Быстрый запуск локального стенда Cloudflare
 
 В терминале из корня проекта после клонирования или распаковки архива
 
@@ -76,6 +89,8 @@ npm run preview
 src/client/          Mini App и админка
 src/server/          Worker, авторизация, API и cron
 migrations/         Схема D1 и атомарные операции баланса
+vps/                HTTP, SQLite, планировщик и управление резервными копиями
+deploy/             Пример проксирования Nginx
 public/             Фирменные шрифты и изображения
 scripts/            Подключение бота и локальные проверки
 tests/              Авторизация, награды, повторы, остатки, колесо
@@ -98,7 +113,7 @@ migration/          Комплект адаптации Telegram Serverless
 
 ## Размещение и доступ
 
-Тестовый стенд — [приложение](https://foxford-ambassadors.abdullinkz.workers.dev) и [бот](https://t.me/foxfordprivateclublogin_bot). В wrangler.jsonc указаны ресурсы этого стенда. Для самостоятельного запуска отдела сначала замените аккаунт и базу по руководству.
+Тестовый стенд — [приложение](https://foxford-ambassadors.abdullinkz.workers.dev) и [бот](https://t.me/foxfordprivateclublogin_bot). В wrangler.jsonc указаны ресурсы этого стенда. Для отдельного стенда Cloudflare замените аккаунт и базу по руководству. При запуске через Docker файл wrangler.jsonc не используется.
 
 Владелец входит в админку из кабинета Telegram. Его числовой ID задаётся OWNER_TELEGRAM_ID. BOT_TOKEN хранится в Cloudflare Secrets. Файлы .bot.local.json, .dev.vars, backups и локальные базы исключены из Git.
 

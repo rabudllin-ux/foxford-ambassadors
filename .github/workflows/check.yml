@@ -13,6 +13,8 @@ jobs:
         with:
           persist-credentials: false
       - run: bash scripts/test-docker.sh
+        env:
+          DISPOSABLE_DOCKER_HOST: "yes"
   check:
     strategy:
       matrix:
