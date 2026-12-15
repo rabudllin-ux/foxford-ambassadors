@@ -1,3 +1,4 @@
+import { appPath } from "./path";
 export const tg = () => (window as any).Telegram?.WebApp;
 export function requestKey() {
   // Some Telegram WebViews support getRandomValues but not randomUUID.
@@ -26,7 +27,7 @@ export async function api(
   signal?.addEventListener("abort", abort, { once: true });
   if (signal?.aborted) abort();
   try {
-  const response = await fetch("/api" + path, {
+  const response = await fetch(appPath("/api" + path), {
     signal: controller.signal,
     method: data === undefined ? "GET" : "POST",
     headers: {

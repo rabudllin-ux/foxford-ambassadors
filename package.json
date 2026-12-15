@@ -1,6 +1,6 @@
 {
   "name": "foxford-ambassadors",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
+    "build:vps": "tsc --noEmit && vite build --base ./ --outDir dist-vps",
     "preview": "wrangler dev --ip 127.0.0.1 --port 8787",
     "deploy": "npm run build && wrangler deploy",
     "db:local": "wrangler d1 migrations apply DB --local",

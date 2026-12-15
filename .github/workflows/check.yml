@@ -5,6 +5,14 @@ on:
 permissions:
   contents: read
 jobs:
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: bash scripts/test-docker.sh
   check:
     strategy:
       matrix:

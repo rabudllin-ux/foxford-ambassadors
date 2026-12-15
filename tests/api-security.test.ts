@@ -1,3 +1,4 @@
+import { database } from "../vps/database.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
@@ -23,24 +24,10 @@ function fixture(t: any) {
     db.exec(readFileSync(new URL(name,migrations),"utf8"));
     db.prepare("INSERT INTO d1_migrations VALUES(?, '2019-01-01 00:00:00')").run(name);
   }
-  function prepare(sql: string) {
-    const query = db.prepare(sql);
-    let values: any[] = [];
-    return {
-      bind(...args: any[]) { values=args.map(v=>v instanceof ArrayBuffer ? new Uint8Array(v) : v); return this; },
-      async first() { const row:any=query.get(...values);if(row?.bytes instanceof Uint8Array)row.bytes=Array.from(row.bytes);return row || null; },
-      async all() { return { results: query.all(...values) }; },
-      async run() { return { meta: { changes: Number(query.run(...values).changes) } }; },
-    };
-  }
   let allowed = true;
   const env = {
     BOT_TOKEN: token, OWNER_TELEGRAM_ID: "1", BOT_USERNAME: "test_bot",
-    DB: { prepare, async batch(statements: any[]) {
-      db.exec("BEGIN");
-      try { const result=[]; for (const s of statements) result.push(await s.run()); db.exec("COMMIT"); return result; }
-      catch (e) { db.exec("ROLLBACK"); throw e; }
-    } },
+    DB: database(db),
     ASSETS: { fetch: async () => new Response("<h1>Test app</h1>", {headers:{"Content-Type":"text/html"}}) },
     API_RATE_LIMITER: { limit: async () => ({ success: allowed }) },
   } as any;

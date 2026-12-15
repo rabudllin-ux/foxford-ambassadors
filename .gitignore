@@ -17,3 +17,6 @@ handoff/
 *.sqlite3
 *.db
 wrangler.restore.jsonc
+dist-vps/
+data/
+*.sqlite-*

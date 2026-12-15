@@ -1,3 +1,4 @@
+import { appPath } from "./path";
 import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -198,9 +199,9 @@ function Fox({ className = "" }: { className?: string }) {
 
 function App() {
   const [tab, setTab] = useState(
-    location.pathname.startsWith("/admin")
+    location.pathname.startsWith(appPath("/admin"))
       ? "admin"
-      : tabs.find((t) => location.pathname === "/app/" + t.id)?.id ||
+      : tabs.find((t) => location.pathname === appPath("/app/" + t.id))?.id ||
           "profile",
   );
   const [pub, setPub] = useState<Row | null>(null),
@@ -279,7 +280,7 @@ function App() {
   }, [toast]);
   function navigate(next: string) {
     setTab(next);
-    history.replaceState({}, "", next === "admin" ? "/admin" : "/app/" + next);
+    history.replaceState({}, "", appPath(next === "admin" ? "/admin" : "/app/" + next));
     window.scrollTo({ top: 0, behavior: "instant" });
     setError("");
   }
@@ -368,7 +369,7 @@ function App() {
     return (
       <div className="loading-screen">
         <img
-          src="/brand/foxford-logo.svg"
+          src={appPath("/brand/foxford-logo.svg")}
           width="137"
           height="40"
           alt="Фоксфорд"
@@ -385,7 +386,7 @@ function App() {
       </div>
     );
   if (user && !user.track_chosen) return <div className="onboarding panel">
-    <img src="/brand/foxford-logo.svg" width="150" alt="Фоксфорд" />
+    <img src={appPath("/brand/foxford-logo.svg")} width="150" alt="Фоксфорд" />
     <h1>Добро пожаловать в клуб!</h1><p>Давайте познакомимся! Для родителей и учеников мы подготовили свои миссии и подарки. Выберите подходящий вариант. Если понадобится помощь с выбором, напишите администратору.</p>
     {error && <div className="alert" role="alert">{error}</div>}
     {syncNotice}
@@ -419,7 +420,7 @@ function App() {
             }}
           >
             <img
-              src="/brand/foxford-logo.svg"
+              src={appPath("/brand/foxford-logo.svg")}
               alt="Фоксфорд"
               width="137"
               height="40"
@@ -524,7 +525,7 @@ function App() {
                 </div>
                 </div>
                 <button className="club-pass" onClick={() => navigate("profile")}>
-                  <img className="pass-wordmark" src="/brand/foxford-logo.svg" alt="Фоксфорд" width="137" height="40" />
+                  <img className="pass-wordmark" src={appPath("/brand/foxford-logo.svg")} alt="Фоксфорд" width="137" height="40" />
                   <strong>Карта <br />амбассадора</strong>
                   <span className="pass-footer">
                     <span>{user ? `Мой баланс · ${format(user.points)} б.` : "Личный кабинет"}</span>
@@ -1358,7 +1359,7 @@ function Product({
             : certificateBrand || "other-product")
         }
       >
-        {p.image_id ? <img className="catalog-photo" src={"/api/catalog-images/"+p.image_id} alt={p.name} loading="lazy" /> : p.kind && !["tech","certificate"].includes(p.kind) ? <div className="gift-category"><Gift size={44} /><span>{({merch:"Мерч",foxies:"Фоксики на платформе",promo:"Промокод",other:"Подарок"} as Row)[p.kind]}</span></div> : p.category === "tech" ? (
+        {p.image_id ? <img className="catalog-photo" src={appPath("/api/catalog-images/")+p.image_id} alt={p.name} loading="lazy" /> : p.kind && !["tech","certificate"].includes(p.kind) ? <div className="gift-category"><Gift size={44} /><span>{({merch:"Мерч",foxies:"Фоксики на платформе",promo:"Промокод",other:"Подарок"} as Row)[p.kind]}</span></div> : p.category === "tech" ? (
           <>
             <div className="earbuds">
               <i />

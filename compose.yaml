@@ -1,0 +1,24 @@
+name: foxford-ambassadors
+services:
+  app:
+    image: foxford-ambassadors:local
+    build: .
+    restart: unless-stopped
+    stop_grace_period: 4m
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    ports:
+      - "127.0.0.1:${PORT:-3000}:3000"
+    environment:
+      APP_URL: ${APP_URL:?Set APP_URL in .env}
+      BOT_TOKEN: ${BOT_TOKEN:?Set BOT_TOKEN in .env}
+      BOT_USERNAME: ${BOT_USERNAME:?Set BOT_USERNAME in .env}
+      OWNER_TELEGRAM_ID: ${OWNER_TELEGRAM_ID:?Set OWNER_TELEGRAM_ID in .env}
+    volumes:
+      - data:/data
+      - backups:/backups
+volumes:
+  data:
+  backups:

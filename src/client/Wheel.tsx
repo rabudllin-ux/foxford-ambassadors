@@ -1,3 +1,4 @@
+import { appPath } from "./path";
 import React, { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { wheelPoint, sectorPath } from "./wheel-geometry";
 import { createWheelMotion, type WheelMotion } from "./wheel-motion";
@@ -70,7 +71,7 @@ export const Wheel = forwardRef<WheelMotion, {
         </svg>
       </div>
       <div className="wheel-pointer" ref={pointer} aria-hidden="true"><span /></div>
-      <div className="wheel-center" aria-hidden="true"><img src="/favicon.svg" alt="" /><span>ФОКСФОРД</span></div>
+      <div className="wheel-center" aria-hidden="true"><img src={appPath("/favicon.svg")} alt="" /><span>ФОКСФОРД</span></div>
       {celebrated && <div className="wheel-confetti" aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <i key={i} style={{ "--burst-angle": `${i * 30}deg`, "--burst-color": colors[(i + 1) % colors.length] } as React.CSSProperties} />)}</div>}
     </div>
   );

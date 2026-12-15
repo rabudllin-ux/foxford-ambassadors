@@ -1,6 +1,6 @@
-import { auditActions, auditCategories, reachBonus } from "./program";
-import { verifyTelegram } from "./auth";
-import { HttpError, readJsonBody as body, secureResponse, boundedBytes } from "./security";
+import { auditActions, auditCategories, reachBonus } from "./program.ts";
+import { verifyTelegram } from "./auth.ts";
+import { HttpError, readJsonBody as body, secureResponse, boundedBytes } from "./security.ts";
 import {
   videoIdentity,
   publicationIdentity,
@@ -10,7 +10,7 @@ import {
   selectPrize,
   randomSample,
   supportChatUrl,
-} from "./domain";
+} from "./domain.ts";
 
 interface Env {
   DB: D1Database;

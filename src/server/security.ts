@@ -1,5 +1,6 @@
 export class HttpError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  readonly status: number;
+  constructor(status: number, message: string) { super(message); this.status = status; }
 }
 
 export async function boundedBytes(request: Request, max: number): Promise<Uint8Array> {

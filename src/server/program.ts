@@ -1,4 +1,4 @@
-import { viewBonus } from "./domain";
+import { viewBonus } from "./domain.ts";
 
 export const auditActions = {
   approve: ["review", "Решение принято"],
