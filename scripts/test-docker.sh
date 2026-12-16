@@ -55,6 +55,10 @@ bash -c "$(git show FETCH_HEAD:update.sh)"
 check_value 17
 dc exec -T app node -e 'if(process.env.TELEGRAM_PROXY!=="socks5h://ci-user:ci-test%40pass@proxy.invalid:1080") process.exit(1)'
 if dc logs app | grep -Eq 'ci-user|ci-test|proxy\.invalid|TEST_ONLY_TOKEN'; then exit 1; fi
+# A malformed URL must produce a safe diagnostic before connecting to anything.
+if diagnostic=$(dc run --rm --no-deps -T -e TELEGRAM_PROXY=socks5h://ci-user:ci-test@proxy.invalid:99999 app node vps/manage.mjs telegram-check 2>&1); then exit 1; fi
+[[ $diagnostic == *"Invalid TELEGRAM_PROXY"* ]]
+if grep -Eq 'ci-user|ci-test|proxy\.invalid|TEST_ONLY_TOKEN' <<<"$diagnostic"; then exit 1; fi
 ./update.sh
 echo 'UPDATE ci_marker SET value = value + 1;' >"$remote/migrations/9001_ci.sql"
 git -C "$remote" add migrations

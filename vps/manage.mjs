@@ -1,11 +1,16 @@
 import { existsSync, writeFileSync, unlinkSync, readFileSync } from "node:fs";
 import { storage } from "./database.mjs";
 import { publicUrl } from "./http.mjs";
+import { checkTelegram } from "./telegram.mjs";
 
 process.umask(0o077);
 const [cmd, name] = process.argv.slice(2);
 const store = storage();
-if (cmd === "health") {
+if (cmd === "telegram-check") {
+  const result = await checkTelegram(process.env);
+  console.log(result.message);
+  if (!result.ok) process.exitCode = 1;
+} else if (cmd === "health") {
   const path = publicUrl(process.env.APP_URL).pathname;
   const response = await fetch("http://127.0.0.1:3000" + path + "api/health",{signal:AbortSignal.timeout(3000)});
   const status = await response.json();
@@ -22,4 +27,4 @@ if (cmd === "health") {
 } else if (cmd === "resume") {
   if (readFileSync(store.marker,"utf8") !== name) throw Error("Unexpected maintenance marker");
   unlinkSync(store.marker);
-} else throw Error("Expected health, backup, hold, resume or restore");
+} else throw Error("Expected health, telegram-check, backup, hold, resume or restore");
