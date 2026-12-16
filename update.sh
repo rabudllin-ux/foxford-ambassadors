@@ -11,11 +11,21 @@ git fetch --no-tags origin main
 target=$(git rev-parse FETCH_HEAD)
 git merge-base --is-ancestor HEAD "$target" || { echo "Not a fast-forward" >&2; exit 1; }
 if [[ $(git rev-parse HEAD) == "$target" ]]; then echo "Already up to date"; exit 0; fi
-# A different volume mapping or port needs operator review before starting a new service.
-git diff --quiet HEAD "$target" -- compose.yaml || {
-  echo "Compose configuration changed. Review volumes and follow the manual upgrade guide." >&2; exit 1;
-}
 dc() { docker compose "$@"; }
+candidate() { dc "$@"; }
+# The v1.1.0 upgrade may add only this optional variable. Keep the original
+# manifest for the backup and rollback, but start the new image with its own.
+if ! git diff --quiet HEAD "$target" -- compose.yaml; then
+  expected=$(git show HEAD:compose.yaml | sed '/^      BOT_TOKEN: /a\      TELEGRAM_PROXY: ${TELEGRAM_PROXY:-}' | git hash-object --stdin)
+  if [[ $(git rev-parse "$target:compose.yaml") != "$expected" ]]; then
+    echo "Compose configuration changed. Review volumes and follow the manual upgrade guide." >&2
+    exit 1
+  fi
+  candidate() {
+    git show "$target:compose.yaml" | docker compose --project-directory "$PWD" -f - "$@"
+  }
+  candidate config --quiet
+fi
 admin() { dc run --rm --no-deps -T app node vps/manage.mjs "$@"; }
 dc exec -T app node vps/manage.mjs health
 old=$(docker inspect -f '{{.Image}}' "$(dc ps -q app)")
@@ -51,8 +61,8 @@ docker tag "$old" foxford-ambassadors:local
 admin hold "$name"
 stage=held
 docker tag foxford-ambassadors:candidate foxford-ambassadors:local
-dc up -d --no-build --force-recreate --wait --wait-timeout 120 app
-dc exec -T app node vps/manage.mjs health
+candidate up -d --no-build --force-recreate --wait --wait-timeout 120 app
+candidate exec -T app node vps/manage.mjs health
 git merge --ff-only "$target"
 # No automatic restore after reopening writes, even if the CLI loses its response.
 stage=verified

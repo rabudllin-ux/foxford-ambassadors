@@ -12,6 +12,8 @@ WORKDIR /app
 ENV NODE_ENV=production
 RUN mkdir -m 700 /data /backups && chown node:node /data /backups
 COPY --from=build /app/dist-vps ./dist-vps
+# Only the VPS Telegram transport needs a runtime package (no dependencies).
+COPY --from=build /app/node_modules/undici ./node_modules/undici
 COPY package.json ./
 COPY src/server ./src/server
 COPY migrations ./migrations

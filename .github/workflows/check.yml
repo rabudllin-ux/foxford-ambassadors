@@ -12,6 +12,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 0 # Upgrade the actual v1.1.0 deployment in the Docker test.
       - run: bash scripts/test-docker.sh
         env:
           DISPOSABLE_DOCKER_HOST: "yes"

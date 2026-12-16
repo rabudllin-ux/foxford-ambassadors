@@ -14,6 +14,7 @@ services:
     environment:
       APP_URL: ${APP_URL:?Set APP_URL in .env}
       BOT_TOKEN: ${BOT_TOKEN:?Set BOT_TOKEN in .env}
+      TELEGRAM_PROXY: ${TELEGRAM_PROXY:-}
       BOT_USERNAME: ${BOT_USERNAME:?Set BOT_USERNAME in .env}
       OWNER_TELEGRAM_ID: ${OWNER_TELEGRAM_ID:?Set OWNER_TELEGRAM_ID in .env}
     volumes:

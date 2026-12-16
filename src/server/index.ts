@@ -16,6 +16,7 @@ interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
   BOT_TOKEN?: string;
+  telegramFetch?: (url: string, init: RequestInit) => Promise<Response>;
   BOT_USERNAME?: string;
   OWNER_TELEGRAM_ID?: string;
   API_RATE_LIMITER: RateLimit;
@@ -960,7 +961,7 @@ export async function scheduled(env: Env) {
       token, new Date(Date.now() + 60000).toISOString(), candidate.id, now, now);
     if (!message) continue;
     try {
-      const response = await fetch(
+      const response = await (env.telegramFetch ?? fetch)(
         `https://api.telegram.org/bot${env.BOT_TOKEN}/sendMessage`,
         {
           method: "POST",
